@@ -71,7 +71,7 @@ def test_physics_validator_catches_boilerplate_and_mpseudo_impostor() -> None:
     assert any("PI_MPSEUDO_IMPOSTOR_TRAP" in v for v in res_bad.violations)
 
     good_ia = (
-        "Observations span 12.0 days across 10 detections in [g,r] (SNR=14.5, rise=2.7d, fast post-peak decline). "
+        "Observations span 12.0 days across 10 detections in [g,r] (SNR=14.5, rise=2.7d, fast post-peak decline, multi-band trajectory). "
         "Despite noisy host photo-z M_pseudo=-21.9, fast thermonuclear timescale rules out SLSN.\nFinal Class: SN_Ia"
     )
     assert prv.validate(good_ia, summary, impostor_ctx).passed

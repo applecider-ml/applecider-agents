@@ -143,8 +143,9 @@ class PhysicsResponseValidator:
 
         bands_present = {b.lower() for b in lc_summary.get("bands_present", [])}
         for b_tok, b_lbl in (("i-band", "i"), ("i band", "i"), ("z-band", "z"), ("u-band", "u"), ("y-band", "y")):
-            if b_tok in low and b_lbl not in bands_present:
-                pos = low.find(b_tok)
+            m_btok = re.search(rf"(?<![a-z0-9\-]){re.escape(b_tok)}(?![a-z0-9])", low)
+            if m_btok is not None and b_lbl not in bands_present:
+                pos = m_btok.start()
                 win = low[max(0, pos - 35): min(len(low), pos + 45)]
                 if not any(n in win for n in ("no ", "absent", "missing", "lack", "without", "0 det")):
                     mf -= 0.35
