@@ -103,3 +103,49 @@ def test_genuine_quote_must_support_the_reported_redshift(change):
     assert result["redshift"] is None
     assert result["stats"]["items_rejected"] == 1
     assert len(result["optical_reports"]) == 1
+
+
+def test_redshift_quote_with_a_second_number_after_z_is_accepted():
+    record = copy.deepcopy(BY_ID[23632])
+    z = record["redshift"]["redshift"]
+    circulars = copy.deepcopy(CIRCULARS)
+    span = record["provenance"]["redshift"]
+    extra = span["snippet"] + ", with z = 21.3 mag in the z band"
+    for c in circulars:
+        if c["circularId"] == 23632:
+            c["body"] = c["body"].replace(span["snippet"], extra)
+    span["snippet"] = extra
+    result = ingest_circex_records([record], circulars)
+    assert result["redshift"]["z"] == z
+
+
+def _replay_module():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "experiments" / "circular_replay" / "jetstream.py"
+    spec = importlib.util.spec_from_file_location("circular_replay_jetstream", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_replay_reads_a_fenced_json_reply():
+    mod = _replay_module()
+    assert mod.parse_reply('```json\n{"decisions": []}\n```') == []
+    assert mod.parse_reply('{"decisions": [{"candidate": "a"}]}') == [{"candidate": "a"}]
+    with pytest.raises(ValueError):
+        mod.parse_reply('{"decisions": {}}')
+
+
+def test_replay_history_keeps_decisions_and_the_newest_circular():
+    mod = _replay_module()
+    messages = [{"role": "system", "content": "s"}]
+    for i in range(4):
+        messages.append({"role": "user", "content": f"subject {i}\n" + "x" * 100})
+        messages.append({"role": "assistant", "content": f"decision {i}"})
+    messages.append({"role": "user", "content": "subject new\n" + "y" * 100})
+    mod.trim_history(messages, limit=300)
+    assert messages[1]["content"].startswith("subject 0 [body omitted")
+    assert messages[-1]["content"].endswith("y" * 100)
+    assert [m["content"] for m in messages if m["role"] == "assistant"] == [f"decision {i}" for i in range(4)]
+    assert sum(len(m["content"]) for m in messages) <= 300 or all("omitted" in m["content"] for m in messages[1:-1] if m["role"] == "user")

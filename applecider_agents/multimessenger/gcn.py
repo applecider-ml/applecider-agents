@@ -637,11 +637,16 @@ _QUOTED_Z = re.compile(
 
 
 def _supports_redshift(quote: str, value: float, is_limit: bool) -> bool:
+    """True when the quote states this redshift value with the same kind (measurement or limit).
+
+    A quote may carry further numbers after a `z` (a second redshift, a z-band magnitude);
+    the reported value has to be one of them.
+    """
     measurements = {
         (float(number), operator in {"<", ">", "<=", ">=", "≤", "≥"})
         for operator, number in _QUOTED_Z.findall(quote)
     }
-    return measurements == {(value, is_limit)}
+    return (value, is_limit) in measurements
 
 
 def ingest_circex_records(records: list[dict[str, Any]], circulars: list[dict[str, Any]] | None = None) -> dict[str, Any]:
