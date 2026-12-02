@@ -48,6 +48,40 @@ def build(models=None) -> MCPServer:
         from ..skyportal_connector import investigate
         return _j(investigate(obj_id, horizon_days=horizon_days).model_dump())
     server.tool(name="skyportal_joint_triage")(skyportal_joint_triage)
+
+    from ..multimessenger import MULTIMESSENGER_TOOLS
+    for mt in MULTIMESSENGER_TOOLS:
+        _wrap(server, mt)
+
+    def evidence_falsifier(
+        report_dict: dict,
+        channel: str = "rare_anomaly",
+        kn_eval: dict | None = None,
+        gcn_gw_dossier: dict | None = None,
+        gcn_grb_constraints: dict | None = None,
+        rare_score: dict | None = None,
+        skymap_3d_eval: dict | None = None,
+        archival_eval: dict | None = None,
+        host_eval: dict | None = None,
+        cross_modal_eval: dict | None = None,
+    ) -> dict:
+        """Apply evidence-gated falsifier and channel-specific follow-up recommendation without subjective downgrading."""
+        from ..collaboration.falsifier import apply_evidence_gated_falsifier
+        return _j(
+            apply_evidence_gated_falsifier(
+                report_dict,
+                channel=channel,
+                kn_eval=kn_eval,
+                gcn_gw_dossier=gcn_gw_dossier,
+                gcn_grb_constraints=gcn_grb_constraints,
+                rare_score=rare_score,
+                skymap_3d_eval=skymap_3d_eval,
+                archival_eval=archival_eval,
+                host_eval=host_eval,
+                cross_modal_eval=cross_modal_eval,
+            )
+        )
+    server.tool(name="evidence_falsifier")(evidence_falsifier)
     return server
 
 
