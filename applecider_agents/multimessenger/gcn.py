@@ -629,6 +629,21 @@ def _first_str(val: Any) -> str:
     return norm_ws(str(val)) if val else ""
 
 
+_QUOTED_Z = re.compile(
+    r"\b(?:redshift(?:\s+(?:of|is))?(?:\s+z)?|z)\s*"
+    r"(<=|>=|[=~≈<>≤≥])?\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)(?!\w|\.\d)",
+    re.I,
+)
+
+
+def _supports_redshift(quote: str, value: float, is_limit: bool) -> bool:
+    measurements = {
+        (float(number), operator in {"<", ">", "<=", ">=", "≤", "≥"})
+        for operator, number in _QUOTED_Z.findall(quote)
+    }
+    return measurements == {(value, is_limit)}
+
+
 def ingest_circex_records(records: list[dict[str, Any]], circulars: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Normalize `skyportal/Circex` `CircularExtraction` dicts (`model_dump(mode="json")`) into the GRB constraint layout.
 
@@ -658,12 +673,12 @@ def ingest_circex_records(records: list[dict[str, Any]], circulars: list[dict[st
     seen_loc: set[tuple[Any, float, float]] = set()
     stats = {"records_ingested": 0, "records_retracted": 0, "items_grounded": 0, "items_unchecked": 0, "items_rejected": 0}
 
-    def grounding(cid: int | None, span: dict[str, Any] | None) -> tuple[bool | None, str]:
+    def grounding(cid: int | None, span: dict[str, Any] | None, *, redshift_check=None) -> tuple[bool | None, str]:
         snippet = norm_ws(str((span or {}).get("snippet") or ""))
         if not snippet or cid not in by_id:
             stats["items_unchecked"] += 1
             return None, snippet
-        if snippet in by_id[cid]:
+        if snippet in by_id[cid] and (redshift_check is None or _supports_redshift(snippet, *redshift_check)):
             stats["items_grounded"] += 1
             return True, snippet
         stats["items_rejected"] += 1
@@ -807,7 +822,7 @@ def ingest_circex_records(records: list[dict[str, Any]], circulars: list[dict[st
             else:
                 zf, is_lim = _finite_float(rz), False
             if zf is not None and 0.0 < zf < 15.0:
-                ok, snippet = grounding(cid, _circex_span(prov, "redshift"))
+                ok, snippet = grounding(cid, _circex_span(prov, "redshift"), redshift_check=(zf, is_lim))
                 if ok is not False:
                     redshift = {"z": zf, "is_limit": is_lim, "circular_id": cid, "source": "circex", "grounded": ok, "quote": snippet}
                     if isinstance(rz, dict):

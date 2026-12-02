@@ -93,3 +93,13 @@ def test_t90_phrasings_of_the_instrument_teams(text, value):
 def test_light_curve_duration_without_t90_is_not_a_t90():
     out = parse_grb_circulars("GRB 000000A", [{"circularId": 1, "subject": "GRB 000000A", "body": "The BAT light curve showed a complex structure with a duration of about 20 sec. T90 is not yet available."}])
     assert out["duration"] is None
+
+
+@pytest.mark.parametrize("change", [{"redshift": 8.888}, {"is_limit": True}])
+def test_genuine_quote_must_support_the_reported_redshift(change):
+    record = copy.deepcopy(BY_ID[23632])
+    record["redshift"].update(change)
+    result = ingest_circex_records([record], CIRCULARS)
+    assert result["redshift"] is None
+    assert result["stats"]["items_rejected"] == 1
+    assert len(result["optical_reports"]) == 1
