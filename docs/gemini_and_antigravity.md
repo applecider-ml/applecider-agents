@@ -151,17 +151,19 @@ Verify active tools in Antigravity under **Additional Options (...) > MCP Server
 - **`Circex`** parses individual optical GCN circulars into `nasa-gcn/gcn-schema` JSON records (`photometry` magnitudes/limits, filters, observation epochs).
 - **`applecider-agents`** performs **cross-circular episode synthesis** and **multi-messenger physical triage**: GW retraction/downgrade tracking, cross-survey alias resolution (`AT` / `SN` / `ZTF` / `GOTO` / `WINTER`), spectroscopic/pre-merger candidate eliminations with verbatim evidence guards (`gcn_track_gw_event`), high-energy $T_{90}$, IPN annuli, and X-ray $\beta_{\mathrm{OX}}$ predictions (`gcn_extract_grb_constraints`), 3D skymap checks, and alert-stream fusion.
 
-When `Circex` or `nasa-gcn/gcn-schema` records are available, pass them directly to `parse_grb_circulars(..., circex_records=...)` (or to the MCP tool `gcn_extract_grb_constraints`) so structured optical photometry is merged cleanly with raw X-ray/gamma-ray constraints:
+Pass the `CircularExtraction` records that Circex returns (`extraction.model_dump(mode="json")`) to `parse_grb_circulars(..., circex_records=...)` or to the MCP tool `gcn_extract_grb_constraints`:
 
 ```python
 from applecider_agents.multimessenger import parse_grb_circulars
 
 constraints = parse_grb_circulars(
-    "GRB 250101A",
-    raw_circulars,
-    circex_records=circex_photometry_records,  # optional list of Circex / gcn-schema dicts
+    "GRB 190106A",
+    raw_circulars,                    # archive records: circularId, subject, body
+    circex_records=circex_records,    # one CircularExtraction dict per circular
 )
 ```
+
+The adapter (`ingest_circex_records`) reads `localization` (`ra`, `dec`, `ra_dec_error` in degrees), `photometry` rows (`mag` or `limiting_mag` as optical reports, `energy_flux` up to 12 keV as X-ray constraints with the $\beta_{\mathrm{OX}}$ optical range), `redshift.redshift` and `event.event_name`. Each merged item carries `source: "circex"`, the Circex provenance snippet as `quote`, and `grounded`: `True` when the snippet is found verbatim in the circular with the same id, `None` when that circular was not supplied. An item whose snippet is absent from its circular is dropped, and a record that Circex flags as a retraction is skipped; both are counted in `circex_stats`. The first redshift in record order is kept, so a caller who needs the latest value should pass the records newest first.
 
 Inside Antigravity or SkyPortal, `circex serve` and `applecider-agents mcp` can also run side by side as separate MCP servers without conflict.
 

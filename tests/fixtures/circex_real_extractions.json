@@ -1,0 +1,214 @@
+[
+ {
+  "circular": {
+   "circularId": 23615,
+   "subject": "GRB 190106A: Swift detection of a burst with an optical counterpart",
+   "body": "E. Sonbas (Adiyaman Univ.), S. D. Barthelmy (GSFC),\nA. P. Beardmore (U Leicester), D. N. Burrows (PSU), C. Gronwall (PSU),\nN. P. M. Kuin (UCL-MSSL), A. Y. Lien (GSFC/UMBC) and\nK. L. Page (U Leicester) report on behalf of the Neil Gehrels Swift\nObservatory Team:\n\nAt 13:34:44 UT, the Swift Burst Alert Telescope (BAT) triggered and\nlocated GRB 190106A (trigger=882252).  Swift slewed immediately to the burst. \nThe BAT on-board calculated location is \nRA, Dec 29.886, +23.857, which is \n   RA(J2000)  =  01h 59m 33s\n   Dec(J2000) = +23d 51' 24\"\nwith an uncertainty of 3 arcmin (radius, 90% containment, including \nsystematic uncertainty).  The BAT light curve shows multiple peaks\nwith a duration of about 100 sec.  The peak count rate\nwas ~4000 counts/sec (15-350 keV), at ~10 sec after the trigger. \n\nThe XRT began observing the field at 13:36:06.3 UT, 81.8 seconds after\nthe BAT trigger. Using promptly downlinked data we find a bright,\nuncatalogued X-ray source located at RA, Dec 29.87964, 23.84516 which\nis equivalent to:\n   RA(J2000)  = 01h 59m 31.11s\n   Dec(J2000) = +23d 50' 42.6\"\nwith an uncertainty of 3.7 arcseconds (radius, 90% containment). This\nlocation is 47 arcseconds from the BAT onboard position, within the BAT\nerror circle. This position may be improved as more data are received;\nthe latest position is available at http://www.swift.ac.uk/sper.  We\ncannot determine whether the source is fading at the present time. No\nspectrum from the promptly downlinked event data is yet available to\ndetermine the column density. \n\nThe initial flux in the 0.1 s image was 1.98e-08 erg cm^-2 s^-1 (0.2-10\nkeV). \n\nUVOT took a finding chart exposure of 150 seconds with the White filter\nstarting 90 seconds after the BAT trigger. There is a candidate afterglow in\nthe rapidly available 2.7'x2.7' sub-image at\n  RA(J2000)  =\t01:59:31.18 =  29.87993\n  DEC(J2000) = +23:50:44.0  =  23.84555\nwith a 90%-confidence error radius of about 0.61 arc sec. This position is 5.0\narc sec. from the center of the XRT error circle. The estimated magnitude is\n16.45 with a 1-sigma error of about  0.14. No correction has been made for the\nexpected extinction corresponding to E(B-V) of 0.09. \n\nBurst Advocate for this burst is E. Sonbas (edasonbas AT yahoo.com). \nPlease contact the BA by email if you require additional information\nregarding Swift followup of this burst. In extremely urgent cases, after\ntrying the Burst Advocate, you can contact the Swift PI by phone (see\nSwift TOO web site for information: http://www.swift.psu.edu/too.html.)"
+  },
+  "extraction": {
+   "circular_id": 23615,
+   "event": {
+    "event_name": "GRB190106A"
+   },
+   "localization": {
+    "ra": 29.8875,
+    "dec": 23.85666666666667
+   },
+   "photometry": [
+    {
+     "bandpass": "swiftbat",
+     "mag_system": "AB",
+     "energy_flux": 1.98e-08,
+     "energy_band_kev": [
+      0.2,
+      10.0
+     ],
+     "telescope": "Swift",
+     "telescope_canonical": "Swift",
+     "is_detection": true
+    }
+   ],
+   "retraction": false,
+   "provenance": {
+    "event": {
+     "start": 339,
+     "end": 350,
+     "snippet": "GRB 190106A"
+    },
+    "localization": {
+     "start": 489,
+     "end": 543,
+     "snippet": "RA(J2000)  =  01h 59m 33s\n   Dec(J2000) = +23d 51' 24\""
+    },
+    "photometry[0]": {
+     "start": 1542,
+     "end": 1619,
+     "snippet": "The initial flux in the 0.1 s image was 1.98e-08 erg cm^-2 s^-1 (0.2-10\nkeV)."
+    },
+    "time_offsets[0]": {
+     "start": 774,
+     "end": 798,
+     "snippet": "10 sec after the trigger"
+    },
+    "time_offsets[1]": {
+     "start": 854,
+     "end": 888,
+     "snippet": "81.8 seconds after\nthe BAT trigger"
+    },
+    "time_offsets[2]": {
+     "start": 1703,
+     "end": 1735,
+     "snippet": "90 seconds after the BAT trigger"
+    }
+   }
+  }
+ },
+ {
+  "circular": {
+   "circularId": 23632,
+   "subject": "GRB 190106A: VLT/X-shooter redshift confirmation",
+   "body": "P. Schady (Univ. of Bath), D. Xu (NAOC), K. E. Heintz (Univ. of Iceland), N. R. Tanvir (Univ. Leicester), D. B. Malesani (DAWN/NBI and DARK/NBI), D. A. Kann (HETH/IAA-CSIC), R. Sanchez-Ramirez (INAF/IAPS) and K. Wiersema (Univ. of Warwick) report:\n\nWe observed the optical counterpart of GRB 190106A (Sonbas et al., GCN #23615; Yurkov et al., GCN #23614) with the ESO-VLT UT2 (Kueyen) equipped with the X-shooter spectrograph, covering the wavelength range 3000-21000 AA. We acquired four 600 second spectra on 2019-01-07 between 00:53UT and 01:47UT, approximately 11 hours after the GRB. In the acquisition image we measure r = 19.47 +/- 0.02 (AB), calibrated against a nearby Pan-STARRS object.\n\nWe detect several absorption features at a common redshift z = 1.859, consistent with the value reported by Xu et al. (GCN #23629) and Mao et al. (GCN #23630). In addition to the absorption lines reported by Xu et al. and Mao et al., we also detect O I, C II, Mg I, and C IV, all at the same redshift, as well a broad feature due to H I Lyalpha absorption.\n\nWe acknowledge Steffen Mieske and Joe Anderson at Paranal for their excellent help in obtaining these observations."
+  },
+  "extraction": {
+   "circular_id": 23632,
+   "event": {
+    "event_name": "GRB190106A"
+   },
+   "follow_up": {
+    "reference": {
+     "gcn_circulars": "23615,23614,23629,23630"
+    }
+   },
+   "photometry": [
+    {
+     "filter": "r",
+     "bandpass": "sdssr",
+     "mag": 19.47,
+     "mag_error": 0.02,
+     "mag_system": "AB",
+     "obs_mjd": 58490.0,
+     "obs_time": "2019-01-07T00:00:00Z",
+     "telescope": "ESO-VLT",
+     "telescope_canonical": "VLT",
+     "is_detection": true
+    }
+   ],
+   "redshift": {
+    "redshift": 1.859,
+    "redshift_type": "absorption"
+   },
+   "retraction": false,
+   "provenance": {
+    "event": {
+     "start": 288,
+     "end": 299,
+     "snippet": "GRB 190106A"
+    },
+    "follow_up": {
+     "start": 316,
+     "end": 855,
+     "snippet": "GCN #23615; Yurkov et al., GCN #23614) with the ESO-VLT UT2 (Kueyen) equipped with the X-shooter spectrograph, covering the wavelength range 3000-21000 AA. We acquired four 600 second spectra on 2019-01-07 between 00:53UT and 01:47UT, approximately 11 hours after the GRB. In the acquisition image we measure r = 19.47 +/- 0.02 (AB), calibrated against a nearby Pan-STARRS object.\n\nWe detect several absorption features at a common redshift z = 1.859, consistent with the value reported by Xu et al. (GCN #23629) and Mao et al. (GCN #23630"
+    },
+    "photometry[0]": {
+     "start": 625,
+     "end": 643,
+     "snippet": "r = 19.47 +/- 0.02"
+    },
+    "redshift": {
+     "start": 757,
+     "end": 766,
+     "snippet": "z = 1.859"
+    },
+    "time_offsets[0]": {
+     "start": 565,
+     "end": 587,
+     "snippet": "11 hours after the GRB"
+    }
+   }
+  }
+ },
+ {
+  "circular": {
+   "circularId": 28291,
+   "subject": "IPN triangulation of GRB 200826A (short/bright)",
+   "body": "K. Hurley, on behalf of the IPN,\n\nI. G. Mitrofanov, D. V. Golovin, A. S. Kozyrev, M. L. Litvak,\nand A. B. Sanin, on behalf of the HEND-Odyssey GRB team,\n\nD. Svinkin, S. Golenetskii, R. Aptekar, D. Frederiks, A. Ridnaia,\nand T. Cline on behalf of the Konus-Wind team,\n\nA. Goldstein, M. S. Briggs, and C. Wilson-Hodge\non behalf of the Fermi GBM team,\n\nA. von Kienlin, X. Zhang, A. Rau, V. Savchenko, E. Bozzo,\nand C. Ferrigno, on behalf of the INTEGRAL SPI-ACS GRB team,\n\nand\n\nW. Boynton, C. Fellows, K. Harshman, H. Enos, and R. Starr,\non behalf of the GRS-Odyssey GRB team, report:\n\nThe short-duration, bright GRB 200826A\n(Fermi-GBM detection: The Fermi GBM Team, GCN Circ. 28284;\nMangan et al., GCN Circ. 28287;\nBALROG localization: Kunzweiler et al., GCN Circ. 28286;\nAstroSat-CZTI detection: Gupta et al.,  GCN Circ. 28288;\nAGILE detection: Pittori et al.,  GCN Circ. 28289)\nhas been detected by Fermi (GBM trigger 620108997),\nKonus-Wind, INTEGRAL (SPI-ACS), AstroSat (CZTI),\nAGILE (SA), and Mars-Odyssey (HEND),\nso far, at about 16193 s UT (04:29:53).\n\nWe have triangulated it to a preliminary, 3 sigma error box\nwhose coordinates are:\n---------------------------------------------\n   RA(2000), deg                 Dec(2000), deg\n  ---------------------------------------------\n  Center:\n     6.817 (00h 27m 16s) +34.038 (+34d 02' 18\")\n  Corners:\n     7.081 (00h 28m 19s) +34.000 (+34d 00' 00\")\n     6.808 (00h 27m 14s) +34.222 (+34d 13' 21\")\n     6.553 (00h 26m 13s) +34.075 (+34d 04' 31\")\n     6.826 (00h 27m 18s) +33.854 (+33d 51' 14\")\n  ---------------------------------------------\nThe error box area is 288 sq. arcmin, and its maximum\ndimension is 27 arcmin (the minimum one is 15 arcmin).\nThe Sun distance was 126 deg.\n\nThis box may be improved.\n\nThe IPN localization is consistent with, but reduces the area of, the Fermi \nRoboBA and BALROG localizations (GCN Circ. 28284 and 28286).\n\nA triangulation map is posted at\nhttp://www.ioffe.ru/LEA/GRBs/GRB200826_T16195/IPN\n\nThe Konus-Wind time history and spectrum will be given in a forthcoming\nGCN Circular."
+  },
+  "extraction": {
+   "circular_id": 28291,
+   "event": {
+    "event_name": "GRB200826A"
+   },
+   "follow_up": {
+    "reference": {
+     "gcn_circulars": "28284,28287,28286,28288,28289"
+    }
+   },
+   "localization": {
+    "ra": 6.817,
+    "dec": 34.038,
+    "ra_dec_error": [
+     0.225,
+     0.125
+    ]
+   },
+   "retraction": false,
+   "provenance": {
+    "event": {
+     "start": 610,
+     "end": 621,
+     "snippet": "GRB 200826A"
+    },
+    "follow_up": {
+     "start": 664,
+     "end": 876,
+     "snippet": "GCN Circ. 28284;\nMangan et al., GCN Circ. 28287;\nBALROG localization: Kunzweiler et al., GCN Circ. 28286;\nAstroSat-CZTI detection: Gupta et al.,  GCN Circ. 28288;\nAGILE detection: Pittori et al.,  GCN Circ. 28289"
+    },
+    "localization": {
+     "start": 1284,
+     "end": 1324,
+     "snippet": "Center:\n     6.817 (00h 27m 16s) +34.038"
+    }
+   }
+  }
+ },
+ {
+  "circular": {
+   "circularId": 43640,
+   "subject": "GRB 260208A : MASTER bright optical transient inside retracted Fermi error-box",
+   "body": "\nR.Podesta (OAFA), V.M.Lipunov (Lomonosov MSU),\nC. Francile, F.Podesta (OAFA),\nI.Panchenko (Lomonosov MSU), V.Shumkov (Ozersk),  P.Balanutsa, G.Antipov, A.Kuznetsov, E.Gorbovskoy, D.Vlasenko, N. Tiurina, Ya.Kechin, A.Chasovnikov (Lomonosov MSU),\nD.Svinkin (Ioffe Institute),\nO.Gress, N.Budnev, R.Mirgazov, A.Diachok, O.Ershova (Irkutsk State University),\nE. Gonzalez (OAFA, San JuanUni.,Argentina);\nD.Buckley (SAAO),\nV.A.Senik, I.Ionov,Yu.Tselik(Lomonosov MSU),\nA. Sosnovskij (CrAO RAS),\nA. Tlatov, D. Dormidontov (Kislovodsk Solar Station of the Pulkovo Observatory),\nL.Carrasco, J.R.Valdes, V.Chavushyan, V.M.Patino, J.Martinez, A.R.Corella, J.G.Tanori,  L. F. Villalobos, L.H.Rodriguez (INAOE, Guillermo Haro AstrophysicObservatory, Mexico),\nV.M.Pillet, R.Rebolo Lopez (The Instituto de Astrofisica de Canarias,Spain)\n\nMASTER Global Robotic Net started (Lipunov et al. GCN 43637) Fermi GRB 260208A (GCN 43635)\n\nMASTER OT J133855.59+334806.2 discovery\n\nMASTER-OAFA auto-detection system ( Lipunov et al., \"MASTER Global Robotic Net\", Advances in Astronomy, 2010, 30L )\n discovered OT source at (RA, Dec) = 13h 38m 55.59s +33d 48m 06.2s during Fermi trigger 792220053 inspection (also known as GRB 260208A, retracted by Fermi team)\n\nThe OT unfiltered magnitude is 15.2m at 05:33:36UT with GRB decay t^-alpha low at light curve (alpha ~ 1).\nWe observed OT in MASTER-OAFA (Argentina) and MASTER-OAGH (Mexico) (Shumkov et al. https://www.wis-tns.org/object/2026ciw ).\n\nWe have reference image on 2019-05-24.09972 UT with unfiltered 20.7m.\n\nDeep photometry and spectral observations are required.\n\n[1] - V.M. Lipunov, V.G. Kornilov, E.S. Gorbovskoy, N.A. Tiurina & A.S.Kuznetsov, 2023,  Astronomical Robotic Networks and Operative Multichanel Astrophysics, Lomonosov MSU PRESS, 591pp.\nhttp : // www.pereplet.ru/lipunov/625.html"
+  },
+  "extraction": {
+   "circular_id": 43640,
+   "event": {
+    "event_name": "GRB260208A"
+   },
+   "follow_up": {
+    "reference": {
+     "gcn_circulars": "43637,43635"
+    }
+   },
+   "localization": {
+    "ra": 204.73162499999995,
+    "dec": 33.80172222222222
+   },
+   "retraction": true,
+   "provenance": {
+    "event": {
+     "start": 889,
+     "end": 900,
+     "snippet": "GRB 260208A"
+    },
+    "follow_up": {
+     "start": 872,
+     "end": 911,
+     "snippet": "GCN 43637) Fermi GRB 260208A (GCN 43635"
+    },
+    "localization": {
+     "start": 1096,
+     "end": 1137,
+     "snippet": "(RA, Dec) = 13h 38m 55.59s +33d 48m 06.2s"
+    }
+   }
+  }
+ }
+]
