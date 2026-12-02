@@ -23,14 +23,16 @@ This guide explains how collaborators can run `applecider-agents` (and its 21 mu
    export APPLECIDER_AGENTS_PROVIDER=openai
    export APPLECIDER_AGENTS_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
    export APPLECIDER_AGENTS_API_KEY="$GEMINI_API_KEY"
-   export APPLECIDER_AGENTS_MODEL="gemini-4-hydrogen"   # or gemini-4-neon / gemini-4-carbon
+   export APPLECIDER_AGENTS_MODEL="gemini-4-neon"       # or gemini-4-hydrogen / gemini-4-carbon
+   export APPLECIDER_AGENTS_EFFORT="medium"             # low | medium | high (controls Gemini 4 thinking budget)
    export FLARE_MODE="dry-run"                          # default: never posts to SkyPortal
    ```
 
-   **Recommended Gemini 4 models:**
-   - `gemini-4-hydrogen` — fast, balanced default for batch triage and GCN extraction.
-   - `gemini-4-neon` — frontier-level reasoning with fast end-to-end completion.
-   - `gemini-4-carbon` — strongest frontier reasoning for hard multi-modal synthesis.
+   **Recommended Gemini 4 models & token note:**
+   - `gemini-4-neon` — frontier-level reasoning with fast end-to-end completion (recommended for frontier paper benchmarks).
+   - `gemini-4-hydrogen` — fast, cost-efficient default for high-throughput triage and GCN extraction.
+   - `gemini-4-carbon` — strongest frontier reasoning for complex multi-modal synthesis.
+   - Note: On Gemini 4 models, `max_tokens` covers *both* thinking and output tokens; `provider.py` automatically sets `max_tokens=16384`, passes `reasoning_effort`, and preserves multi-turn `thought_signature` (`extra_content`) fields.
 
 ### Run Triage, Evaluation, and Multi-Messenger Commands
 
@@ -143,7 +145,29 @@ Verify active tools in Antigravity under **Additional Options (...) > MCP Server
 
 ---
 
-## 3. Privacy & Publishing Safety Notes
+## 3. Interoperability with `skyportal/Circex` (`nasa-gcn/gcn-schema`)
+
+[`skyportal/Circex`](https://github.com/skyportal/Circex) and `applecider-agents` are complementary layers in the SkyPortal multi-messenger stack:
+- **`Circex`** parses individual optical GCN circulars into `nasa-gcn/gcn-schema` JSON records (`photometry` magnitudes/limits, filters, observation epochs).
+- **`applecider-agents`** performs **cross-circular episode synthesis** and **multi-messenger physical triage**: GW retraction/downgrade tracking, cross-survey alias resolution (`AT` / `SN` / `ZTF` / `GOTO` / `WINTER`), spectroscopic/pre-merger candidate eliminations with verbatim evidence guards (`gcn_track_gw_event`), high-energy $T_{90}$, IPN annuli, and X-ray $\beta_{\mathrm{OX}}$ predictions (`gcn_extract_grb_constraints`), 3D skymap checks, and alert-stream fusion.
+
+When `Circex` or `nasa-gcn/gcn-schema` records are available, pass them directly to `parse_grb_circulars(..., circex_records=...)` (or to the MCP tool `gcn_extract_grb_constraints`) so structured optical photometry is merged cleanly with raw X-ray/gamma-ray constraints:
+
+```python
+from applecider_agents.multimessenger import parse_grb_circulars
+
+constraints = parse_grb_circulars(
+    "GRB 250101A",
+    raw_circulars,
+    circex_records=circex_photometry_records,  # optional list of Circex / gcn-schema dicts
+)
+```
+
+Inside Antigravity or SkyPortal, `circex serve` and `applecider-agents mcp` can also run side by side as separate MCP servers without conflict.
+
+---
+
+## 4. Privacy & Publishing Safety Notes
 
 - `FLARE_MODE` defaults to **`dry-run`** — nothing is posted to SkyPortal/Fritz unless explicitly set to `FLARE_MODE=comment` and `--post` is passed.
 - When sending anonymized benchmark cards or GCN circulars to any external API, never include private Fritz tokens, unpublished partnership alert payloads, or un-anonymized proprietary metadata.

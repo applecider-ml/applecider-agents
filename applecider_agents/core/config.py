@@ -24,7 +24,10 @@ EFFORT = os.environ.get("APPLECIDER_AGENTS_EFFORT", "high")
 # open-weight model served by vLLM next to the data (BASE_URL like http://localhost:8000/v1).
 PROVIDER = os.environ.get("APPLECIDER_AGENTS_PROVIDER", "anthropic")
 BASE_URL = os.environ.get("APPLECIDER_AGENTS_BASE_URL", "")
-API_KEY = os.environ.get("APPLECIDER_AGENTS_API_KEY", "")
+API_KEY = os.environ.get("APPLECIDER_AGENTS_API_KEY") or (
+    os.environ.get("GEMINI_API_KEY", "") if "generativelanguage.googleapis.com" in BASE_URL else ""
+)
+MAX_TOKENS = int(os.environ["APPLECIDER_AGENTS_MAX_TOKENS"]) if os.environ.get("APPLECIDER_AGENTS_MAX_TOKENS") else None
 TEMPERATURE = float(os.environ.get("APPLECIDER_AGENTS_TEMPERATURE", "0"))
 REQUEST_TIMEOUT = float(os.environ.get("APPLECIDER_AGENTS_TIMEOUT", "600"))
 MAX_ITERATIONS = int(os.environ.get("APPLECIDER_AGENTS_MAX_ITER", "12"))

@@ -4,6 +4,7 @@ from .cross_modal import check_cross_modal_contradictions
 from .gcn import (
     annulus_contains,
     extract_localizations,
+    ingest_circex_records,
     parse_grb_circulars,
     parse_gw_circulars,
     predict_opt_mag_from_xray,
@@ -43,6 +44,7 @@ __all__ = [
     "gcn_extract_grb_constraints",
     "gcn_track_gw_event",
     "grb_filter_candidates",
+    "ingest_circex_records",
     "kn_evaluate_candidate",
     "kn_vetoes",
     "parse_grb_circulars",

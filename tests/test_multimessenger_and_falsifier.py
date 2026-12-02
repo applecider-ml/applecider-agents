@@ -11,6 +11,7 @@ from applecider_agents.multimessenger import (
     evaluate_archival_evidence,
     evaluate_kn_candidate,
     filter_grb_candidates,
+    ingest_circex_records,
     parse_grb_circulars,
     parse_gw_circulars,
     predict_opt_mag_from_xray,
@@ -168,6 +169,56 @@ class TestMultimessengerAndFalsifier(unittest.TestCase):
         )
         self.assertTrue(res_3d["falsified"])
         self.assertEqual(res_3d["revised_priority"], 0)
+
+    def test_ingest_circex_records_schema(self):
+        flat_circex = {
+            "circularId": 39101,
+            "redshift": 0.65,
+            "photometry": [
+                {"filter": "r", "mag": 19.42, "mag_error": 0.05, "instrument": "NOT", "obs_mjd": 60701.2},
+            ],
+        }
+        nested_gcn_schema = {
+            "circular_id": 39102,
+            "data": {
+                "targets": [{"event_name": "at2025abc", "ra": 180.25, "dec": -12.5, "radius_arcsec": 1.8}],
+                "photometry": [
+                    {"filter": "ztfg", "mag": 20.1, "mag_error": 0.08, "instrument": "ZTF"},
+                    {"filter": "ztfr", "limiting_mag": 21.3, "instrument": "ZTF"},
+                ],
+            },
+        }
+        res = ingest_circex_records([flat_circex, nested_gcn_schema])
+        self.assertEqual(res["records_ingested"], 2)
+        self.assertEqual(len(res["optical_reports"]), 3)
+        self.assertEqual(res["optical_reports"][0]["report_type"], "detection")
+        self.assertEqual(res["optical_reports"][2]["report_type"], "upper_limit")
+        self.assertEqual(res["redshift"]["z"], 0.65)
+        self.assertEqual(res["candidates"], ["AT 2025abc"])
+        self.assertAlmostEqual(res["localizations"][0]["radius_deg"], 1.8 / 3600.0, places=7)
+
+    def test_parse_grb_circulars_with_circex_records(self):
+        raw_circs = [
+            {
+                "circularId": 40001,
+                "subject": "GRB 250202A: Swift-XRT afterglow",
+                "body": "Swift-BAT T90 is 12.4 s. XRT flux is 2.0e-11 erg cm^-2 s^-1 in 0.3-10 keV.",
+            }
+        ]
+        circex_recs = [
+            {
+                "circularId": 40002,
+                "photometry": [
+                    {"filter": "r", "mag": 18.85, "instrument": "LT"},
+                    {"filter": "i", "limiting_mag": 20.6, "instrument": "LT"},
+                ],
+            }
+        ]
+        res = parse_grb_circulars("GRB 250202A", raw_circs, circex_records=circex_recs)
+        self.assertEqual(res["duration"]["t90_s"], 12.4)
+        self.assertEqual(len(res["xray_constraints"]), 1)
+        self.assertEqual(len(res["optical_reports"]), 2)
+        self.assertEqual(res["circex_ingested"], 1)
 
 
 if __name__ == "__main__":

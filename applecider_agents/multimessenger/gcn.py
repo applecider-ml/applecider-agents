@@ -593,8 +593,129 @@ def verify_grb_constraints(ext: dict[str, Any], circulars: list[dict[str, Any]])
     return {"grb": ext.get("grb"), "duration": dur_out, "ipn_annuli": annuli, "xray_constraints": xrays, "optical_reports": opts, "redshift": z_out, "localizations": locs, "verification_stats": stats}
 
 
-def parse_grb_circulars(grb_id: str, circulars: list[dict[str, Any]]) -> dict[str, Any]:
-    """Deterministic GRB constraint extractor (T90, IPN annuli, X-ray flux -> beta_OX, optical limits/detections, z, quoted sky positions)."""
+def _finite_float(val: Any) -> float | None:
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def ingest_circex_records(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Normalize structured optical outputs from skyportal/Circex or nasa-gcn/gcn-schema notices."""
+    optical_reports: list[dict[str, Any]] = []
+    localizations: list[dict[str, Any]] = []
+    candidates: list[str] = []
+    redshift: dict[str, Any] | None = None
+    seen_opt: set[tuple[Any, str, str, float]] = set()
+    seen_loc: set[tuple[Any, float, float]] = set()
+    seen_cand: set[str] = set()
+    n_valid = 0
+
+    for rec in records or []:
+        if not isinstance(rec, dict):
+            continue
+        n_valid += 1
+        data = rec.get("data") if isinstance(rec.get("data"), dict) else rec
+        cid_raw = next(
+            (v for v in (rec.get("circularId"), rec.get("circular_id"), data.get("circularId"), data.get("circular_id")) if v is not None),
+            None,
+        )
+        try:
+            cid = int(cid_raw) if cid_raw is not None else None
+        except (TypeError, ValueError):
+            cid = None
+        base_instr = norm_ws(str(data.get("instrument") or rec.get("instrument") or data.get("telescope") or rec.get("telescope") or ""))
+
+        for row in data.get("photometry") or rec.get("photometry") or []:
+            if not isinstance(row, dict):
+                continue
+            band = norm_ws(str(row.get("filter") or row.get("band") or ""))
+            instr = norm_ws(str(row.get("instrument") or row.get("telescope") or base_instr))
+            obs_time = row.get("obs_time") if row.get("obs_time") is not None else (row.get("obs_mjd") if row.get("obs_mjd") is not None else row.get("observation_start"))
+            mag = _finite_float(row.get("mag"))
+            lim = _finite_float(row.get("limiting_mag") if row.get("limiting_mag") is not None else row.get("upper_limit"))
+            if mag is not None and 8.0 <= mag <= 28.0:
+                rtype, val = "detection", mag
+            elif lim is not None and 8.0 <= lim <= 28.0:
+                rtype, val = "upper_limit", lim
+            else:
+                continue
+            key = (cid, rtype, band.lower(), round(val, 2))
+            if key in seen_opt:
+                continue
+            seen_opt.add(key)
+            entry: dict[str, Any] = {"report_type": rtype, "band": band, "mag": val, "circular_id": cid, "source": "circex"}
+            mag_err = _finite_float(row.get("mag_error") if row.get("mag_error") is not None else row.get("magerr"))
+            if rtype == "detection" and mag_err is not None and mag_err >= 0:
+                entry["mag_error"] = mag_err
+            if instr:
+                entry["instrument"] = instr
+            if obs_time is not None:
+                entry["obs_time"] = obs_time
+            optical_reports.append(entry)
+
+        targets = list(data.get("targets") or rec.get("targets") or [])
+        if any(k in data for k in ("ra", "dec")):
+            targets.append(data)
+        elif any(k in rec for k in ("ra", "dec")):
+            targets.append(rec)
+        for tgt in targets:
+            if not isinstance(tgt, dict):
+                continue
+            cname = tgt.get("event_name") or tgt.get("target_name") or tgt.get("name")
+            if cname:
+                cn = canon_id(str(cname))
+                if cn and cn not in seen_cand:
+                    seen_cand.add(cn)
+                    candidates.append(cn)
+            ra, dec = _finite_float(tgt.get("ra")), _finite_float(tgt.get("dec"))
+            if ra is None or dec is None or not (0.0 <= ra < 360.0 and -90.0 <= dec <= 90.0):
+                continue
+            lkey = (cid, round(ra, 4), round(dec, 4))
+            if lkey in seen_loc:
+                continue
+            seen_loc.add(lkey)
+            rad = _finite_float(tgt.get("radius_deg"))
+            if rad is None and tgt.get("radius_arcsec") is not None:
+                ras = _finite_float(tgt.get("radius_arcsec"))
+                rad = ras / 3600.0 if ras is not None else None
+            stated = rad is not None and rad > 0
+            localizations.append({
+                "ra": round(ra, 6),
+                "dec": round(dec, 6),
+                "radius_deg": rad if stated else 5.0 / 3600.0,
+                "radius_stated": stated,
+                "instrument": norm_ws(str(tgt.get("instrument") or base_instr)),
+                "circular_id": cid,
+                "source": "circex",
+            })
+
+        if redshift is None:
+            rz = data.get("redshift") if data.get("redshift") is not None else rec.get("redshift")
+            is_lim = bool(rz.get("is_limit", False)) if isinstance(rz, dict) else False
+            zf = _finite_float(rz.get("z") if rz.get("z") is not None else rz.get("value")) if isinstance(rz, dict) else _finite_float(rz)
+            if zf is not None and 0.0 < zf < 15.0:
+                redshift = {"z": zf, "is_limit": is_lim, "circular_id": cid, "source": "circex"}
+
+    return {
+        "optical_reports": optical_reports,
+        "localizations": localizations,
+        "redshift": redshift,
+        "candidates": candidates,
+        "records_ingested": n_valid,
+    }
+
+
+def parse_grb_circulars(
+    grb_id: str,
+    circulars: list[dict[str, Any]],
+    circex_records: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Deterministic GRB constraint extractor (T90, IPN annuli, X-ray flux -> beta_OX, optical limits/detections, z, quoted sky positions).
+
+    Optionally merges pre-parsed optical photometry/localizations from skyportal/Circex or nasa-gcn/gcn-schema records.
+    """
     dur, annuli, xrays, opts, redshift = None, [], [], [], None
     for c in circulars:
         cid = int(c["circularId"])
@@ -622,4 +743,22 @@ def parse_grb_circulars(grb_id: str, circulars: list[dict[str, Any]]) -> dict[st
             raw_z = mz.group(1).strip()
             redshift = {"z": float(raw_z.lstrip("<> ")), "is_limit": raw_z.startswith(("<", ">")), "circular_id": cid, "quote": _quote_slice(txt, mz.start(), mz.end())}
 
-    return verify_grb_constraints({"grb": grb_id, "duration": dur, "ipn_annuli": annuli, "xray_constraints": xrays, "optical_reports": opts, "redshift": redshift, "localizations": extract_localizations(circulars)}, circulars)
+    out = verify_grb_constraints({"grb": grb_id, "duration": dur, "ipn_annuli": annuli, "xray_constraints": xrays, "optical_reports": opts, "redshift": redshift, "localizations": extract_localizations(circulars)}, circulars)
+    if circex_records:
+        cx = ingest_circex_records(circex_records)
+        seen_opt = {(o.get("circular_id"), o["report_type"], o.get("band", "").lower(), round(float(o["mag"]), 2)) for o in out["optical_reports"]}
+        for o in cx["optical_reports"]:
+            okey = (o.get("circular_id"), o["report_type"], o.get("band", "").lower(), round(float(o["mag"]), 2))
+            if okey not in seen_opt:
+                seen_opt.add(okey)
+                out["optical_reports"].append(o)
+        seen_loc = {(l.get("circular_id"), round(float(l["ra"]), 4), round(float(l["dec"]), 4)) for l in out["localizations"]}
+        for l in cx["localizations"]:
+            lkey = (l.get("circular_id"), round(float(l["ra"]), 4), round(float(l["dec"]), 4))
+            if lkey not in seen_loc:
+                seen_loc.add(lkey)
+                out["localizations"].append(l)
+        if out["redshift"] is None and cx["redshift"] is not None:
+            out["redshift"] = cx["redshift"]
+        out["circex_ingested"] = cx["records_ingested"]
+    return out

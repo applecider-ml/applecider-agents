@@ -50,3 +50,31 @@ def test_plain_text_is_pushed_to_submit(scripted):
     seen = scripted([text, _reply(P.SUBMIT, REPORT)])
     rep, _ = P.run("sys", "user", [], Report)
     assert rep.verdict == "anomaly_review" and P.SUBMIT in seen[1]["messages"][-1]["content"]
+
+
+def test_gemini_preserves_thought_signature_and_sets_budget(monkeypatch):
+    monkeypatch.setattr(C, "BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
+    monkeypatch.setattr(C, "MODEL", "gemini-4-neon")
+    monkeypatch.setattr(C, "EFFORT", "medium")
+    monkeypatch.setattr(C, "MAX_TOKENS", None)
+    tool = SimpleNamespace(name="probe", description="d", input_schema=dict(type="object", properties={}), call=lambda a: dict(p=0.004))
+    turn1 = dict(
+        model="gemini-4-neon",
+        usage=dict(prompt_tokens=12, completion_tokens=8),
+        choices=[dict(message=dict(
+            content="",
+            extra_content=dict(google=dict(thought_signature="sig_turn1")),
+            tool_calls=[dict(id="c1", extra_content=dict(google=dict(thought_signature="sig_tc1")),
+                             function=dict(name="probe", arguments=json.dumps(dict(obj_id="obj_0001"))))],
+        ))],
+    )
+    seen = []
+    it = iter([turn1, _reply(P.SUBMIT, REPORT)])
+    monkeypatch.setattr(P, "_post", lambda path, payload: (seen.append(json.loads(json.dumps(payload))), next(it))[1])
+    rep, _ = P.run("sys", "user", [tool], Report)
+    assert rep.priority == 2
+    assert seen[0]["max_tokens"] == 16384
+    assert seen[0]["reasoning_effort"] == "medium"
+    ast_hist = [m for m in seen[1]["messages"] if m["role"] == "assistant"][0]
+    assert ast_hist["extra_content"]["google"]["thought_signature"] == "sig_turn1"
+    assert ast_hist["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "sig_tc1"

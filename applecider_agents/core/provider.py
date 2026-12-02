@@ -1,11 +1,12 @@
-"""Tool-use loop against any OpenAI-compatible chat endpoint (vLLM, llama.cpp, Ollama, a hosted
-API), so the agents can run on an open-weight model served next to the data. Selected with
-APPLECIDER_AGENTS_PROVIDER=openai and APPLECIDER_AGENTS_BASE_URL (e.g. http://localhost:8000/v1);
-the Anthropic loop in `loop.py` stays the default. Standard library only.
+"""Tool-use loop against any OpenAI-compatible chat endpoint (vLLM, llama.cpp, Ollama, Gemini API,
+or any hosted OpenAI-compatible service). Selected with APPLECIDER_AGENTS_PROVIDER=openai and
+APPLECIDER_AGENTS_BASE_URL; the Anthropic loop in `loop.py` stays the default. Standard library only.
 
-The model drives the same deterministic tools and ends by calling `submit_report`, whose
-arguments are validated against the typed Report; a report that fails validation is returned
-to the model once with the error."""
+Handles Gemini 4 / thinking-model specifics automatically when pointed at the Gemini OpenAI endpoint:
+- Raises default max_tokens to 16384 (since max_tokens includes thought tokens on Gemini 4).
+- Maps APPLECIDER_AGENTS_EFFORT to `reasoning_effort` (`low`/`medium`/`high`) so structured tool calls
+  do not exhaust output budget on over-thinking.
+- Preserves `extra_content` (`thought_signature`) on assistant messages across multi-turn tool calls."""
 from __future__ import annotations
 import json, urllib.request
 from . import config as C
@@ -13,10 +14,15 @@ from . import config as C
 SUBMIT = "submit_report"
 
 
+def _is_gemini() -> bool:
+    return "generativelanguage.googleapis.com" in (C.BASE_URL or "") or str(C.MODEL or "").startswith("gemini-")
+
+
 def _post(path: str, payload: dict) -> dict:
     headers = {"Content-Type": "application/json"}
-    if C.API_KEY:
-        headers["Authorization"] = f"Bearer {C.API_KEY}"
+    key = C.API_KEY
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
     req = urllib.request.Request(C.BASE_URL.rstrip("/") + path, data=json.dumps(payload).encode(), headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=C.REQUEST_TIMEOUT) as r:
         return json.load(r)
@@ -38,8 +44,12 @@ def run(system: str, user: str, tools, report_cls, max_iterations: int | None = 
                 dict(role="user", content=user)]
     calls, usage, served, retries = [], dict(input=0, output=0), [], 0
     limit = max_iterations or C.MAX_ITERATIONS
+    gemini_mode = _is_gemini()
+    max_tok = getattr(C, "MAX_TOKENS", None) or (16384 if gemini_mode else 4096)
     for turn in range(limit + 2):
-        payload = dict(model=C.MODEL, messages=messages, tools=specs, temperature=C.TEMPERATURE, max_tokens=4096)
+        payload = dict(model=C.MODEL, messages=messages, tools=specs, temperature=C.TEMPERATURE, max_tokens=max_tok)
+        if gemini_mode and getattr(C, "EFFORT", None) in ("minimal", "low", "medium", "high", "xhigh"):
+            payload["reasoning_effort"] = C.EFFORT
         payload["tool_choice"] = "auto" if turn < limit else dict(type="function", function=dict(name=SUBMIT))
         out = _post("/chat/completions", payload)
         u = out.get("usage") or {}
@@ -47,8 +57,12 @@ def run(system: str, user: str, tools, report_cls, max_iterations: int | None = 
         served.append(out.get("model"))
         msg = out["choices"][0]["message"]
         tool_calls = msg.get("tool_calls") or []
-        messages.append(dict(role="assistant", content=msg.get("content") or "", tool_calls=tool_calls) if tool_calls
-                        else dict(role="assistant", content=msg.get("content") or ""))
+        ast_msg = dict(role="assistant", content=msg.get("content") or "")
+        if tool_calls:
+            ast_msg["tool_calls"] = tool_calls
+        if "extra_content" in msg:
+            ast_msg["extra_content"] = msg["extra_content"]
+        messages.append(ast_msg)
         if not tool_calls:
             messages.append(dict(role="user", content=f"Call the {SUBMIT} function with the Report now."))
             continue

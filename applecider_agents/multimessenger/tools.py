@@ -75,9 +75,13 @@ def gcn_track_gw_event(event_id: str, circulars: list[dict[str, Any]]) -> dict[s
 
 
 @beta_tool
-def gcn_extract_grb_constraints(grb_id: str, circulars: list[dict[str, Any]]) -> dict[str, Any]:
-    """Extract grounded GRB physical constraints (T90 short/long, IPN annuli, X-ray flux -> beta_OX optical range, optical detections/upper limits, redshift, quoted sky positions) from GCN circulars."""
-    return parse_grb_circulars(grb_id, circulars)
+def gcn_extract_grb_constraints(
+    grb_id: str,
+    circulars: list[dict[str, Any]],
+    circex_records: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Extract grounded GRB physical constraints (T90 short/long, IPN annuli, X-ray flux -> beta_OX optical range, optical detections/upper limits, redshift, quoted sky positions) from GCN circulars, optionally merging Circex / gcn-schema records."""
+    return parse_grb_circulars(grb_id, circulars, circex_records=circex_records)
 
 
 @beta_tool
