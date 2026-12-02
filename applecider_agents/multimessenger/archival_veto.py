@@ -1,10 +1,11 @@
 """Archival Multi-Survey Veto, M-Dwarf Flare Locus, and Mid-IR Progenitor Diagnostics.
 
 Addresses three failure modes identified in empirical benchmarks:
-1. Fast-fading CV/AGN contamination (arm K had 46% CVs): detects prior historical outbursts (>60 d prior
+1. Fast-fading CV/AGN contamination: detects prior historical outbursts (>60 d prior
    or >365 d activity baseline) in BOOM history / optional external ATLAS/ASAS-SN records.
-2. Faint M-dwarf flares on empty sky (S250206dm Rubin stage C survivor): checks faint red point-source
-   counterparts within 2 arcsec in Legacy Survey / PS1 (r-z > 0.8 or i-z > 0.4 with stellar morphology).
+2. Faint M-dwarf flares on empty sky: a red point source (r-z > 0.8 or i-z > 0.4, stellar morphology) in
+   Legacy Survey / PS1 within 1 arcsec and with no galaxy nearby is a veto; a red point source next to a
+   galaxy is reported as a caution only, since it is usually the compact core of the host.
 3. Dust-enshrouded progenitors (ILRT/LBV) vs AGN: separates mid-IR AGN colour (W1-W2 > 0.6) from
    non-nuclear dusty mid-IR sources in WISE/NEOWISE cross-matches.
 """
@@ -12,6 +13,15 @@ from __future__ import annotations
 
 import math
 from typing import Any
+
+
+def _mag(v: Any) -> float | None:
+    """A catalogue magnitude, or None for missing values and sentinels such as -999."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if (math.isfinite(f) and 5.0 < f < 35.0) else None
 
 
 def _flux_to_mag(flux: float | None) -> float | None:
@@ -85,45 +95,66 @@ def evaluate_archival_evidence(
             progenitor_hints.append("multi_year_recurring_activity_check_lbv_or_agn")
 
     # 3. Faint red M-dwarf stellar-locus check (Legacy Survey / PS1 within 2 arcsec)
-    ls_matches = [m for m in (xm.get("LS_DR10") or xm.get("Legacy_Survey") or []) if (m.get("distance_arcsec") or 99.0) <= match_radius_arcsec]
-    ps1_matches = [m for m in (xm.get("PS1_DR1") or []) if (m.get("distance_arcsec") or 99.0) <= match_radius_arcsec]
+    # BOOM names the catalogues LSDR10 / LSDR9 and PS1_DR2 and stores the Legacy morphology in `objtype`
+    ls_rows = xm.get("LSDR10") or xm.get("LSDR9") or xm.get("LS_DR10") or xm.get("Legacy_Survey") or []
+    ls_matches = [m for m in ls_rows if (m.get("distance_arcsec") or 99.0) <= match_radius_arcsec]
+    ps1_matches = [m for m in (xm.get("PS1_DR2") or xm.get("PS1_DR1") or []) if (m.get("distance_arcsec") or 99.0) <= match_radius_arcsec]
+
+    def _red(rz: float | None, iz: float | None) -> bool:
+        return (rz is not None and rz > 0.8) or (iz is not None and iz > 0.4)
 
     mdwarf_flag = False
     for m in ls_matches:
-        mtype = str(m.get("type") or "").upper()
-        mr = m.get("mag_r") if m.get("mag_r") is not None else _flux_to_mag(m.get("flux_r"))
-        mz = m.get("mag_z") if m.get("mag_z") is not None else _flux_to_mag(m.get("flux_z"))
-        mi = m.get("mag_i") if m.get("mag_i") is not None else _flux_to_mag(m.get("flux_i"))
-        if mtype == "PSF":
-            rz = (mr - mz) if (mr is not None and mz is not None) else None
-            iz = (mi - mz) if (mi is not None and mz is not None) else None
-            if (rz is not None and rz > 0.8) or (iz is not None and iz > 0.4):
-                mdwarf_flag = True
-                diagnostics["mdwarf_locus_source"] = {"catalog": "LS", "type": mtype, "r_minus_z": round(rz, 2) if rz is not None else None, "i_minus_z": round(iz, 2) if iz is not None else None, "sep_arcsec": m.get("distance_arcsec")}
-                break
+        mtype = str(m.get("objtype") or m.get("type") or "").strip().upper()
+        if mtype != "PSF":
+            continue
+        mr = _mag(m.get("mag_r")) or _flux_to_mag(m.get("flux_r"))
+        mz = _mag(m.get("mag_z")) or _flux_to_mag(m.get("flux_z"))
+        mi = _mag(m.get("mag_i")) or _flux_to_mag(m.get("flux_i"))
+        rz = (mr - mz) if (mr is not None and mz is not None) else None
+        iz = (mi - mz) if (mi is not None and mz is not None) else None
+        if _red(rz, iz):
+            mdwarf_flag = True
+            diagnostics["mdwarf_locus_source"] = {"catalog": "LS", "type": mtype, "r_minus_z": round(rz, 2) if rz is not None else None, "i_minus_z": round(iz, 2) if iz is not None else None, "sep_arcsec": m.get("distance_arcsec")}
+            break
 
     if not mdwarf_flag:
         sg = cand.get("sgscore1")
         distps = cand.get("distpsnr1")
         for m in ps1_matches:
-            is_psf = (sg is not None and float(sg) > 0.8 and (distps is None or float(distps) <= match_radius_arcsec)) or (
-                m.get("iMeanPSFMag") is not None and m.get("iMeanKronMag") is not None and (float(m["iMeanPSFMag"]) - float(m["iMeanKronMag"])) < 0.05
+            psf_i, kron_i = _mag(m.get("iMeanPSFMag")), _mag(m.get("iMeanKronMag"))
+            is_psf = (sg is not None and float(sg) > 0.8 and distps is not None and 0 <= float(distps) <= match_radius_arcsec) or (
+                psf_i is not None and kron_i is not None and (psf_i - kron_i) < 0.05
             )
             if not is_psf:
                 continue
-            mr, mi, mz = m.get("rMeanPSFMag"), m.get("iMeanPSFMag"), m.get("zMeanPSFMag")
-            rz = (float(mr) - float(mz)) if (mr is not None and mz is not None) else None
-            iz = (float(mi) - float(mz)) if (mi is not None and mz is not None) else None
-            if (rz is not None and rz > 0.8) or (iz is not None and iz > 0.4):
+            mr, mi, mz = _mag(m.get("rMeanPSFMag")), psf_i, _mag(m.get("zMeanPSFMag"))
+            rz = (mr - mz) if (mr is not None and mz is not None) else None
+            iz = (mi - mz) if (mi is not None and mz is not None) else None
+            if _red(rz, iz):
                 mdwarf_flag = True
                 diagnostics["mdwarf_locus_source"] = {"catalog": "PS1", "r_minus_z": round(rz, 2) if rz is not None else None, "i_minus_z": round(iz, 2) if iz is not None else None, "sep_arcsec": m.get("distance_arcsec")}
                 break
 
     if mdwarf_flag:
-        vetoes.append("faint_red_mdwarf_stellar_counterpart")
+        # A red point source near a transient is often the compact core of its host galaxy. It counts as a
+        # stellar counterpart only when it coincides with the transient (<= 1 arcsec) and no galaxy is nearby;
+        # otherwise it is reported as a caution and never downgrades the candidate.
+        src = diagnostics["mdwarf_locus_source"]
+        sep = src.get("sep_arcsec")
+        ned_near = any((m.get("distance_arcsec") or 99.0) <= 30.0 for m in (xm.get("NED") or []))
+        ls_gal_near = any(
+            str(m.get("objtype") or m.get("type") or "").strip().upper() not in ("PSF", "DUP", "") and (m.get("distance_arcsec") or 99.0) <= 10.0
+            for m in ls_rows
+        )
+        diagnostics["mdwarf_galaxy_nearby"] = bool(ned_near or ls_gal_near)
+        if sep is not None and float(sep) <= 1.0 and not (ned_near or ls_gal_near):
+            vetoes.append("faint_red_mdwarf_stellar_counterpart")
+        else:
+            progenitor_hints.append("red_point_source_within_2arcsec:possible_host_core_or_foreground_star")
 
     # 4. WISE / NEOWISE mid-IR diagnostics (AGN vs dusty ILRT/LBV progenitor)
-    wise = [m for m in (xm.get("AllWISE") or xm.get("CatWISE") or xm.get("WISE") or []) if (m.get("distance_arcsec") or 99.0) <= 2.5]
+    wise = [m for m in (xm.get("AllWISE") or xm.get("CatWISE2020") or xm.get("CatWISE") or xm.get("WISE") or []) if (m.get("distance_arcsec") or 99.0) <= 2.5]
     if wise:
         w = min(wise, key=lambda x: x.get("distance_arcsec") or 99.0)
         w1, w2 = w.get("w1mpro") or w.get("W1"), w.get("w2mpro") or w.get("W2")

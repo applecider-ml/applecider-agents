@@ -58,7 +58,11 @@ GENERAL_RULEOUT_RE = re.compile(r"\b(?:ruled\s+out|unrelated|not\s+(?:associated
 T90_RE = re.compile(r"\bT[_\s]?90\b[^0-9]{0,30}?([~<>]?\s*\d+(?:\.\d+)?)\s*(?:(?:\+/-|\±|\+-)\s*\d+(?:\.\d+)?\s*)?(s|sec|seconds?)\b", re.I)
 IPN_CENTER_RE = re.compile(r"annulus\s+centered\s+at\s+RA\(2000\)\s*=?\s*(\d{1,3}\.\d+)\s*(?:deg)?\s*,?\s*Dec\(2000\)\s*=?\s*([+-]?\d{1,2}\.\d+)", re.I)
 IPN_RAD_RE = re.compile(r"radius\s*(?:of|=)?\s*(\d{1,3}\.\d+)\s*(?:deg|degrees?)\s*(?:\+/-|\±|\+-)\s*(\d+(?:\.\d+)?)\s*(deg|degrees?|arcmin|')", re.I)
-XRAY_FLUX_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:x|\*|×)\s*10\^?\{?(-1[0-5]|-[7-9])\}?\s*erg\s*cm\^?-2\s*s\^?-1", re.I)
+XRAY_FLUX_RE = re.compile(
+    r"\(?(\d+(?:\.\d+)?)(?:\s*(?:\+/-|\±)\s*\d+(?:\.\d+)?\s*\)?)?\s*(?:(?:x|\*|×)\s*10\^?\{?|[eE])\s*(-1[0-5]|-0?[7-9])\}?\s*"
+    r"ergs?\s*(?:cm\^?-2\s*s\^?-1|s\^?-1\s*cm\^?-2|/\s*cm\^?2\s*/\s*s|/\s*s\s*/\s*cm\^?2)",
+    re.I,
+)
 OPT_UL_RE = re.compile(
     r"(?:upper\s+limit[^.\n]{0,25}?|no\s+(?:optical|new|afterglow)\s+(?:counterpart|source|candidate)[^.\n]{0,60}?)"
     r"(?:([ugrizVRBIw]|clear|white|open)\s*[>~≈=]+\s*(\d{2}\.\d{1,2})|(\d{2}\.\d{1,2})\s*(?:mag)?\s*(?:\(([ugrizVRBIw]|clear|white)\))?)",
@@ -151,6 +155,50 @@ def _quote_in_text(quote: str, text_norm: str) -> bool:
     return len(q) >= 6 and q.lower() in text_norm.lower()
 
 
+NEG_RE = re.compile(
+    r"\b(?:no|not|none|never|without|neither|nor|cannot|can\s?not|unlikely|unclear|whether|if|"
+    r"do(?:es)?\s+not|did\s+not|is\s+not|are\s+not|was\s+not|exclud\w*|disfavou?r\w*|search(?:ed)?\s+for|check(?:ed)?\s+for)\b|n't\b",
+    re.I,
+)
+HEDGE_RE = re.compile(r"\b(?:possib\w*|caution\w*|may|might|could|perhaps|potential\w*|candidate|suspect\w*)\b", re.I)
+COMPARE_RE = re.compile(
+    r"(?:\bas|\blike|\bsimilar\s+to|\bthan|\bresembl\w+|\bcompar\w+\s+(?:to|with)|\bcf\.?|\be\.g\.,?|\banalog\w*\s+(?:of|to)|"
+    r"(?:GW|GRB)\s?\d{6}[A-Za-z]?\s*/)\s*(?:that\s+of\s+|the\s+)?$",
+    re.I,
+)
+
+
+def _sentences(text: str) -> list[str]:
+    """Split a circular into sentences; line breaks inside a paragraph are joined, blank lines and list lines split."""
+    out: list[str] = []
+    for para in re.split(r"\n\s*\n", text or ""):
+        flat = norm_ws(para)
+        if flat:
+            out.extend(x for x in re.split(r"(?<=[.;!?])\s+(?=[A-Z0-9(\[])", flat) if x)
+    return out
+
+
+def _negated(sentence: str, start: int, window: int = 70) -> bool:
+    """True when a negation or uncertainty cue precedes position `start` in the same sentence."""
+    return bool(NEG_RE.search(sentence[max(0, start - window):start]))
+
+
+def _id_spans(name: str, text: str) -> list[tuple[int, int]]:
+    core = re.escape(name).replace(r"\ ", r"\s*")
+    return [(m.start(), m.end()) for m in re.finditer(r"(?<![A-Za-z0-9])" + core + r"(?![A-Za-z0-9])", text, re.I)]
+
+
+def _only_comparison(name: str, text: str) -> bool:
+    """True when every mention of `name` is a comparison or reference (e.g. 'as GW170817/AT2017gfo')."""
+    spans = _id_spans(name, text)
+    return bool(spans) and all(COMPARE_RE.search(text[max(0, a - 45):a]) for a, _ in spans)
+
+
+def _event_in_text(names: list[str], text: str) -> bool:
+    low = re.sub(r"\s+", "", text.lower())
+    return any(n and re.sub(r"\s+", "", n.lower()) in low for n in names)
+
+
 def verify_gw_dossier(dossier: dict[str, Any], circulars: list[dict[str, Any]]) -> dict[str, Any]:
     """Strict verbatim evidence guard for GW counterpart tracking dossiers."""
     by_id = {int(c["circularId"]): norm_ws((c.get("subject") or "") + "\n" + (c.get("body") or "")) for c in circulars}
@@ -209,8 +257,17 @@ def verify_gw_dossier(dossier: dict[str, Any], circulars: list[dict[str, Any]]) 
     return {"event": dossier.get("event"), "event_status": ev_out, "candidates": kept, "verification_stats": stats}
 
 
-def parse_gw_circulars(event_id: str, circulars: list[dict[str, Any]]) -> dict[str, Any]:
-    """Deterministic GW circular tracker with alias merging and strict verbatim verification."""
+def parse_gw_circulars(event_id: str, circulars: list[dict[str, Any]], event_aliases: list[str] | None = None) -> dict[str, Any]:
+    """Deterministic GW circular tracker with alias merging and strict verbatim verification.
+
+    A candidate is marked ruled out only when (i) the circular's subject names this event (or one of
+    `event_aliases`, e.g. the preliminary GraceDB name), (ii) the rule-out cue sits in the same sentence
+    as the candidate name, or the circular discusses that single candidate and names it in its subject
+    or first sentence, (iii) no negation or uncertainty cue precedes the cue in that sentence
+    ("we do not find any known asteroid", "cannot be ruled out"), and (iv) the candidate is not merely
+    cited as a comparison ("the same luminosity as GW170817/AT2017gfo"). Everything else stays viable.
+    """
+    names = [event_id] + list(event_aliases or [])
     ev_status, ev_cid, ev_quote, dist_mpc, area_90 = "active", None, "", None, None
     parent: dict[str, str] = {}
     id_info: dict[str, dict[str, Any]] = {}
@@ -230,24 +287,48 @@ def parse_gw_circulars(event_id: str, circulars: list[dict[str, Any]]) -> dict[s
             ra, rb = rb, ra
         parent[rb] = ra
 
+    cues = (
+        (ARTIFACT_RE, "ruled_out_artifact_or_moving"),
+        (PREMERGER_RE, "ruled_out_photometry_or_premerger"),
+        (HOST_DIST_RE, "ruled_out_host_distance_or_galactic"),
+        (SPEC_RULEOUT_RE, "ruled_out_spectroscopy"),
+        (GENERAL_RULEOUT_RE, "ruled_out_other"),
+    )
+
+    def first_cue(sentence: str) -> tuple[str, re.Match[str]] | None:
+        confirmed = bool(re.search(r"\bconfirm", sentence, re.I))
+        for pat, st_name in cues:
+            for m in pat.finditer(sentence):
+                if _negated(sentence, m.start()):
+                    continue
+                # a hedged statement ("we caution the possibility that this is an asteroid") is no rule-out
+                if HEDGE_RE.search(sentence[max(0, m.start() - 70):m.start()]) and not confirmed:
+                    continue
+                return st_name, m
+        return None
+
     for c in circulars:
         cid = int(c["circularId"])
         subj, body = c.get("subject") or "", c.get("body") or ""
         txt = subj + "\n" + body
+        about_event = _event_in_text(names, subj)
         ev_cid = ev_cid or cid
 
-        m_ret = RETRACT_RE.search(txt)
-        if m_ret and ("retract" in subj.lower() or "ligo" in txt.lower() or "lvk" in txt.lower()):
-            ev_status, ev_cid, ev_quote = "retracted", cid, _quote_slice(txt, m_ret.start(), m_ret.end())
-        elif ev_status != "retracted":
-            m_dg = DOWNGRADE_RE.search(txt)
-            if m_dg:
-                ev_status, ev_cid, ev_quote = "downgraded_low_significance", cid, _quote_slice(txt, m_dg.start(), m_dg.end())
-
-        if (md := DIST_RE.search(txt)):
-            dist_mpc = float(md.group(1))
-        if (ma := AREA_RE.search(txt)):
-            area_90 = float(ma.group(1).replace(",", ""))
+        if about_event:
+            m_ret = RETRACT_RE.search(txt)
+            # only circulars written by the collaboration set the event status, distance and area
+            from_lvk = bool(re.search(r"LIGO\s+Scientific\s+Collaboration|LVK\s+Collaboration|Virgo\s+Collaboration", body[:600], re.I))
+            if m_ret and from_lvk:
+                ev_status, ev_cid, ev_quote = "retracted", cid, _quote_slice(txt, m_ret.start(), m_ret.end())
+            elif ev_status != "retracted" and from_lvk:
+                m_dg = DOWNGRADE_RE.search(txt)
+                if m_dg and not _negated(txt, m_dg.start()):
+                    ev_status, ev_cid, ev_quote = "downgraded_low_significance", cid, _quote_slice(txt, m_dg.start(), m_dg.end())
+            if from_lvk:
+                if (md := DIST_RE.search(txt)):
+                    dist_mpc = float(md.group(1))
+                if (ma := AREA_RE.search(txt)):
+                    area_90 = float(ma.group(1).replace(",", ""))
 
         for line in txt.splitlines():
             lids = _extract_ids(line)
@@ -255,36 +336,39 @@ def parse_gw_circulars(event_id: str, circulars: list[dict[str, Any]]) -> dict[s
                 union(lids[0], lids[1])
 
         ids = _extract_ids(txt)
-        lines = txt.splitlines()
+        sents = _sentences(body)
+        head = norm_ws(subj + " " + (sents[0] if sents else ""))
+        groups_here = {find(nm) for nm in ids}
         for nm in ids:
             find(nm)
             rec = id_info.setdefault(nm, {"circular_ids": [], "status": "viable", "classification": "", "reason": "", "status_circular_id": cid, "evidence_quote": ""})
             if cid not in rec["circular_ids"]:
                 rec["circular_ids"].append(cid)
-            blocks = [txt] if len(ids) == 1 else ["\n".join(lines[i : min(len(lines), i + 2)]) for i, ln in enumerate(lines) if nm.lower().replace(" ", "") in ln.lower().replace(" ", "")]
-            for blk in blocks:
-                for pat, st_name in (
-                    (ARTIFACT_RE, "ruled_out_artifact_or_moving"),
-                    (PREMERGER_RE, "ruled_out_photometry_or_premerger"),
-                    (HOST_DIST_RE, "ruled_out_host_distance_or_galactic"),
-                    (SPEC_RULEOUT_RE, "ruled_out_spectroscopy"),
-                    (GENERAL_RULEOUT_RE, "ruled_out_other"),
-                ):
-                    m = pat.search(blk)
-                    if m:
-                        if st_name == "ruled_out_spectroscopy" and re.search(r"\bnot\s+(?:a\s+)?" + re.escape(m.group(0)), blk, re.I):
-                            continue
-                        rec.update(
-                            status=st_name,
-                            classification=m.group(0) if st_name == "ruled_out_spectroscopy" else rec["classification"],
-                            reason=m.group(0),
-                            status_circular_id=cid,
-                            evidence_quote=_quote_slice(blk, m.start(), m.end()),
-                        )
+            if not about_event or _only_comparison(nm, txt):
+                continue
+            hit = None
+            for sen in [norm_ws(subj)] + sents:
+                if _id_spans(nm, sen):
+                    hit = first_cue(sen)
+                    if hit:
+                        hit = (hit[0], hit[1], sen)
                         break
-                else:
-                    continue
-                break
+            if hit is None and len(groups_here) == 1 and _id_spans(nm, head):
+                # single-candidate circular that names the candidate up front: the verdict may sit in a later sentence
+                for sen in sents:
+                    h = first_cue(sen)
+                    if h:
+                        hit = (h[0], h[1], sen)
+                        break
+            if hit:
+                st_name, m, sen = hit
+                rec.update(
+                    status=st_name,
+                    classification=m.group(0) if st_name == "ruled_out_spectroscopy" else rec["classification"],
+                    reason=m.group(0),
+                    status_circular_id=cid,
+                    evidence_quote=sen[:200],
+                )
 
     groups: dict[str, list[str]] = {}
     for nm in id_info:
@@ -314,6 +398,113 @@ def parse_gw_circulars(event_id: str, circulars: list[dict[str, Any]]) -> dict[s
         "candidates": candidates,
     }
     return verify_gw_dossier(raw, circulars)
+
+
+# --- sky positions quoted in circulars (X-ray, UV, optical, refined gamma-ray localizations) ---
+_SEX_RA = r"(\d{1,2}\s*[h:]\s*\d{1,2}\s*[m:]\s*\d{1,2}(?:\.\d+)?\s*s?)"
+_SEX_DE = r"([+\-\u2212]?\s*\d{1,2}\s*(?:d|\u00b0|:)\s*\d{1,2}\s*(?:'|m|:|\u2032)\s*\d{1,2}(?:\.\d+)?\s*(?:\"|''|s|\u2033)?)"
+POS_SEX_RE = re.compile(_SEX_RA + r"(?:[\s,;()=a-zA-Z.]|J2000|B1950){0,40}?" + _SEX_DE)
+POS_DEC_RE = re.compile(r"(?:RA|R\.A\.)[^0-9+\-]{0,30}?(\d{1,3}\.\d+)\s*(?:deg|d|\u00b0)?[\s,;()=]*(?:Dec|DEC|Decl\.?)?[^0-9+\-\u2212]{0,30}?([+\-\u2212]?\d{1,2}\.\d+)", re.I)
+POS_RAD_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(arcsec(?:onds)?|arcmin(?:utes)?|deg(?:rees)?|\"|''|'|\u2032|\u2033|\u00b0)", re.I)
+POS_CUE_RE = re.compile(r"uncertaint|error|radius|accuracy|containment|confidence", re.I)
+POS_INSTR_RE = re.compile(r"\b(XRT|UVOT|BAT|GBM|LAT|WXT|FXT|ECLAIRs|MXT|VT|IPN|MAXI|GECAM|Konus|optical|radio|VLA|ALMA)\b", re.I)
+
+
+def ra_text_to_deg(t: str) -> float | None:
+    t = t.strip().replace("\u2212", "-")
+    m = re.match(r"^\+?(\d{1,2})\s*[h:\s]\s*(\d{1,2})\s*[m:\s]\s*(\d{1,2}(?:\.\d+)?)\s*s?$", t)
+    if m:
+        h, mi, sec = map(float, m.groups())
+        if h < 24 and mi < 60 and sec < 60:
+            return 15.0 * (h + mi / 60 + sec / 3600)
+    m = re.match(r"^\+?(\d{1,3}(?:\.\d+)?)\s*(?:d|deg|degrees|\u00b0)?$", t)
+    if m and 0 <= float(m.group(1)) < 360:
+        return float(m.group(1))
+    return None
+
+
+def dec_text_to_deg(t: str) -> float | None:
+    t = t.strip().replace("\u2212", "-").replace("\u2013", "-")
+    m = re.match(r"^([+-]?)\s*(\d{1,2})\s*(?:d|\u00b0|:|\s)\s*(\d{1,2})\s*(?:'|m|:|\u2032|\s)\s*(\d{1,2}(?:\.\d+)?)\s*(?:\"|''|s|\u2033)?$", t)
+    if m:
+        sg = -1 if m.group(1) == "-" else 1
+        d, mi, sec = float(m.group(2)), float(m.group(3)), float(m.group(4))
+        if d <= 90 and mi < 60 and sec < 60:
+            return sg * (d + mi / 60 + sec / 3600)
+    m = re.match(r"^([+-]?\d{1,2}(?:\.\d+)?)\s*(?:d|deg|degrees|\u00b0)?$", t)
+    if m and -90 <= float(m.group(1)) <= 90:
+        return float(m.group(1))
+    return None
+
+
+def _radius_to_deg(value: float, unit: str) -> float | None:
+    u = unit.lower().strip()
+    if u in ('"', "''", "\u2033") or u.startswith("arcsec"):
+        return value / 3600
+    if u in ("'", "\u2032") or u.startswith("arcmin"):
+        return value / 60
+    if u == "\u00b0" or u.startswith("deg"):
+        return value
+    return None
+
+
+def _radius_after(text: str, end: int) -> tuple[float | None, float | None]:
+    """First error radius quoted within 400 characters after a position, preferring a 90% value. Returns (deg, containment)."""
+    win = text[end:end + 400]
+    cands = []
+    for m in POS_RAD_RE.finditer(win):
+        ctx = win[max(0, m.start() - 120):m.end() + 40]
+        if not POS_CUE_RE.search(ctx):
+            continue
+        r = _radius_to_deg(float(m.group(1)), m.group(2))
+        if r is None or r <= 0:
+            continue
+        if re.search(r"90\s?%", ctx):
+            cont = 0.9
+        elif re.search(r"68\s?%|1[\s-]?sigma", ctx, re.I):
+            cont = 0.68
+        else:
+            cont = None
+        cands.append((cont == 0.9, r, cont))
+    if not cands:
+        return None, None
+    best = ([c for c in cands if c[0]] or cands)[0]
+    return best[1], best[2]
+
+
+def extract_localizations(circulars: list[dict[str, Any]], default_radius_arcsec: float = 5.0) -> list[dict[str, Any]]:
+    """Every RA/Dec pair quoted in the circulars, with its error radius, instrument hint and a verbatim quote.
+
+    Sorted by radius (smallest first). The list is not interpreted: a position may be superseded by a
+    later one, or belong to a host galaxy, a comparison star or an unrelated candidate, so a caller that
+    cuts on a localization should read the quote. `radius_stated` is False when the circular quotes no
+    error and `default_radius_arcsec` was assumed.
+    """
+    out: list[dict[str, Any]] = []
+    for c in circulars:
+        cid = int(c["circularId"])
+        txt = (c.get("subject") or "") + "\n" + (c.get("body") or "")
+        seen: set[tuple[float, float]] = set()
+        for pat in (POS_SEX_RE, POS_DEC_RE):
+            for m in pat.finditer(txt):
+                ra, dec = ra_text_to_deg(m.group(1)), dec_text_to_deg(m.group(2))
+                if ra is None or dec is None or (round(ra, 4), round(dec, 4)) in seen:
+                    continue
+                seen.add((round(ra, 4), round(dec, 4)))
+                rad, cont = _radius_after(txt, m.end())
+                instr = POS_INSTR_RE.findall(txt[max(0, m.start() - 250):m.start()])
+                out.append({
+                    "ra": round(ra, 6),
+                    "dec": round(dec, 6),
+                    "radius_deg": rad if rad is not None else default_radius_arcsec / 3600,
+                    "radius_stated": rad is not None,
+                    "containment": cont,
+                    "instrument": instr[-1] if instr else "",
+                    "circular_id": cid,
+                    "quote": _quote_slice(txt, m.start(), m.end()),
+                })
+    out.sort(key=lambda l: (l["radius_deg"], -l["circular_id"]))
+    return out
 
 
 def verify_grb_constraints(ext: dict[str, Any], circulars: list[dict[str, Any]]) -> dict[str, Any]:
@@ -388,11 +579,22 @@ def verify_grb_constraints(ext: dict[str, Any], circulars: list[dict[str, Any]])
             if 0 < zf < 15:
                 z_out = {"z": zf, "is_limit": bool(ext["redshift"].get("is_limit", False)), "circular_id": cid, "quote": q}
 
-    return {"grb": ext.get("grb"), "duration": dur_out, "ipn_annuli": annuli, "xray_constraints": xrays, "optical_reports": opts, "redshift": z_out, "verification_stats": stats}
+    locs = []
+    for l in ext.get("localizations") or []:
+        ok, cid, q = ok_item({"circular_id": l.get("circular_id"), "quote": l.get("quote")} if isinstance(l, dict) else l)
+        if ok:
+            try:
+                ra, dec, rad = float(l["ra"]), float(l["dec"]), float(l["radius_deg"])
+            except (TypeError, ValueError, KeyError):
+                continue
+            if 0 <= ra < 360 and -90 <= dec <= 90 and 0 < rad <= 180:
+                locs.append({**l, "ra": ra, "dec": dec, "radius_deg": rad, "circular_id": cid, "quote": q})
+
+    return {"grb": ext.get("grb"), "duration": dur_out, "ipn_annuli": annuli, "xray_constraints": xrays, "optical_reports": opts, "redshift": z_out, "localizations": locs, "verification_stats": stats}
 
 
 def parse_grb_circulars(grb_id: str, circulars: list[dict[str, Any]]) -> dict[str, Any]:
-    """Deterministic GRB physical constraint extractor (T90, IPN annuli, X-ray flux -> beta_OX, optical limits/detections, z)."""
+    """Deterministic GRB constraint extractor (T90, IPN annuli, X-ray flux -> beta_OX, optical limits/detections, z, quoted sky positions)."""
     dur, annuli, xrays, opts, redshift = None, [], [], [], None
     for c in circulars:
         cid = int(c["circularId"])
@@ -420,4 +622,4 @@ def parse_grb_circulars(grb_id: str, circulars: list[dict[str, Any]]) -> dict[st
             raw_z = mz.group(1).strip()
             redshift = {"z": float(raw_z.lstrip("<> ")), "is_limit": raw_z.startswith(("<", ">")), "circular_id": cid, "quote": _quote_slice(txt, mz.start(), mz.end())}
 
-    return verify_grb_constraints({"grb": grb_id, "duration": dur, "ipn_annuli": annuli, "xray_constraints": xrays, "optical_reports": opts, "redshift": redshift}, circulars)
+    return verify_grb_constraints({"grb": grb_id, "duration": dur, "ipn_annuli": annuli, "xray_constraints": xrays, "optical_reports": opts, "redshift": redshift, "localizations": extract_localizations(circulars)}, circulars)

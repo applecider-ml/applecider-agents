@@ -1,9 +1,9 @@
 """Wide-Field Host-Association Resolver (d_DLR + physical offset + Local Group angular guard).
 
-Addresses the dominant feature in rare-transient discovery (host distance / M_peak, 52-68% gain)
-and recovers large-offset hosts (Ca-rich transients at 5-40 kpc) as well as local-volume gap
+Host distance and the peak absolute magnitude it implies are the strongest inputs for rare-transient
+triage. The resolver recovers large-offset hosts (Ca-rich transients at 5-40 kpc) as well as local-volume gap
 transients (novae, ILRTs, LRNe, LBVs within 50 Mpc) while avoiding Local Group / MW-satellite
-mis-associations (lesson from PREREG arm M -> M2).
+mis-associations.
 """
 from __future__ import annotations
 
@@ -81,14 +81,17 @@ def _candidates_from_boom_ned(boom_record: dict[str, Any]) -> list[dict[str, Any
         sep_as = row.get("distance_arcsec")
         if sep_as is None:
             continue
-        diam_arcmin = row.get("Diam") or row.get("MajorAxis")
-        r25_as = float(diam_arcmin) * 30.0 if isinstance(diam_arcmin, (int, float)) and diam_arcmin > 0 else None
+        # BOOM's NED cross-match gives the major-axis diameter `Diam` in arcsec and `Mstar` in solar masses
+        diam_arcsec = row.get("Diam")
+        r25_as = float(diam_arcsec) / 2.0 if isinstance(diam_arcsec, (int, float)) and math.isfinite(diam_arcsec) and diam_arcsec > 0 else None
+        mstar = row.get("Mstar")
+        logmass = round(math.log10(mstar), 3) if isinstance(mstar, (int, float)) and math.isfinite(mstar) and mstar > 0 else None
         out.append({
-            "name": str(row.get("ObjectName") or row.get("name") or "NED_galaxy"),
+            "name": str(row.get("_id") or row.get("ObjectName") or row.get("name") or "NED_galaxy"),
             "sep_arcsec": float(sep_as),
             "dist_mpc": dist_f,
             "r25_arcsec": r25_as,
-            "logmass": row.get("Mstar"),
+            "logmass": logmass,
             "morph_type": str(row.get("Type") or ""),
             "group_id": None,
             "source": "BOOM_NED",
@@ -106,6 +109,7 @@ def resolve_wide_host(
     max_ang_arcmin: float = 5.0,
     max_proj_kpc: float = 50.0,
     min_dist_mpc: float = 0.5,
+    ca_rich_min_ddlr: float = 0.8,
 ) -> dict[str, Any]:
     """Resolve the best physical host across wide angular offsets using d_DLR and projected kpc offset.
 
@@ -177,7 +181,10 @@ def resolve_wide_host(
         mp = best["m_peak"]
         if best["dist_mpc"] <= 50.0 and mp is not None and mp > -15.5:
             regimes.append("local_volume_gap_candidate")
-        if 5.0 <= best["offset_kpc"] <= 40.0 and mp is not None and -17.5 <= mp <= -14.0:
+        # Outskirts means beyond most of the host light: without the d_DLR condition one in six ordinary
+        # core-collapse supernovae in spirals satisfies the offset and luminosity window.
+        outskirts = best["d_dlr"] is None or best["d_dlr"] >= ca_rich_min_ddlr
+        if outskirts and 5.0 <= best["offset_kpc"] <= 40.0 and mp is not None and -17.5 <= mp <= -14.0:
             regimes.append("ca_rich_outskirts_regime")
         if mp is not None and mp < -21.0:
             regimes.append("superluminous_or_agn_regime")

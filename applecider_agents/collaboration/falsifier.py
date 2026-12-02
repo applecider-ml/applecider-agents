@@ -1,6 +1,6 @@
 """Evidence-gated falsifier and actionable follow-up recommender (replaces subjective second-reader vetting).
 
-Design invariant (from PREREG arm N2): never downgrade an anomaly or rare candidate based on
+Design invariant: never downgrade an anomaly or rare candidate based on
 subjective sub-label textbook checks. A candidate is falsified ONLY when a deterministic, cited
 external fact rules it out (catalogue classification, pre-trigger detection, Gaia astrometry,
 known AGN/VSX, moving object, 3D GW skymap distance mismatch, faint red M-dwarf / recurring CV

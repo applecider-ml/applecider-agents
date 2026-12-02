@@ -111,6 +111,26 @@ shared `Report`: `flare_label` holds the ASTRANet class, `prediction_set` the cl
 at least one spectrum, `credibility` the novelty p-value, and the comment carries the `[ASTRANet]`
 prefix.
 
+## Multi-messenger tools
+
+`applecider_agents.multimessenger` holds deterministic tools for gravitational-wave and gamma-ray-burst follow-up. They run without a language model and are exposed three ways: Python functions, `applecider-agents multimessenger <command>`, and the MCP server.
+
+| Tool | What it returns |
+| --- | --- |
+| `gcn_track_gw_event` | Status of a GW event, candidate aliases merged across circulars, and candidates ruled out by a circular, each with a verbatim quote |
+| `gcn_extract_grb_constraints` | T90, IPN annuli, X-ray flux with the implied optical range, optical detections and limits, redshift, and every quoted sky position with its error radius |
+| `grb_filter_candidates` | Sky-map candidates cut on first-alert `drb`, pre-trigger detections and an optional localization, ranked with multi-detection sources first |
+| `kn_evaluate_candidate` | Vetoes from a BOOM record (star, moving object, Gaia astrometry, VSX variable, Milliquas AGN, pre-trigger detection) and the forced-photometry fade rate |
+| `skymap_3d_check` | 2D credible level and consistency of a host distance with the conditional distance posterior of an LVK sky map |
+| `resolve_wide_host_tool` | Best host from the NED cross-match (and an optional 50 Mpc catalogue) by d_DLR and projected offset, with the physical regime |
+| `archival_veto_check` | Pre-trigger and recurring activity, red stellar counterparts, mid-infrared colour |
+| `cross_modal_contradiction_check` | Disagreements between photometric class, spectral class, luminosity and fade rate |
+| `flare_rare_score` | Rare-class score from FLARE, when the installed FLARE ships `flare.rare` |
+
+`apply_evidence_gated_falsifier` combines these outputs: a candidate is downgraded only by a cited fact (a veto above or a grounded circular), and a physical contradiction or a rare host regime raises its priority.
+
+Three points to keep in mind when reading the outputs. The circular parsers verify that a quote exists in the circular, and a rule-out additionally requires the cue in the candidate's own sentence without a negation; they stay conservative, so a candidate left `viable` may still have been discussed. The list of sky positions is uninterpreted: a position can be superseded or belong to a host or an unrelated source, and a localization quoted at 68% should be passed with `"containment": 0.68` so the filter widens it before cutting. The sky-map check needs `pip install "applecider-agents[multimessenger]"`.
+
 ## Modes and cost
 
 `FLARE_MODE=dry-run` (default) never posts. The rule-based verdict costs nothing; the LLM loop is 6-9 tool

@@ -1,12 +1,29 @@
 """Kilonova / GW counterpart deterministic vetoes and forced-photometry fade diagnostics.
 
-Encapsulates the verified BOOM/Rubin shadow-service vetoes (star flag, moving/rock, Gaia DR3
+Encapsulates the BOOM-record vetoes (star flag, moving/rock, Gaia DR3
 parallax/pm, VSX, Milliquas AGN, pre-trigger detection) and forced-flux decline checks.
 """
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
+
+
+# VSX also lists explosive transients (supernovae, classical novae, GRB afterglows) under their discovery names.
+# Such an entry is a record of the transient itself, so it is no evidence of a persistent variable star.
+_VSX_TRANSIENT_TYPE = re.compile(r"^(?:SN(?:\b|[ :]|$).*|N[ABC]?:?|N:|NR:?|GRB:?|KN:?|TDE:?|LRN:?|ILOT:?|Transient:?|Microlens:?|L?FBOT:?)$", re.I)
+
+
+def _vsx_is_transient_entry(match: dict[str, Any]) -> bool:
+    types = match.get("types") or []
+    if isinstance(types, str):
+        types = [t for t in re.split(r"[+|/]", types) if t]
+    types = [str(t).strip() for t in types if str(t).strip()]
+    if types:
+        # a transient type among the alternatives, or an uncertain type (trailing colon), is no hard evidence
+        return any(_VSX_TRANSIENT_TYPE.match(t) or t.endswith(":") for t in types)
+    return bool(re.match(r"^(?:SN|AT|GRB)\s?\d{4}", str(match.get("name") or "")))
 
 
 def kn_vetoes(boom_record: dict[str, Any], trigger_mjd: float | None = None, match_radius_arcsec: float = 1.5) -> list[str]:
@@ -26,7 +43,7 @@ def kn_vetoes(boom_record: dict[str, Any], trigger_mjd: float | None = None, mat
     ):
         vetoes.append("gaia_stellar_astrometry")
 
-    if any((m.get("distance_arcsec") or 99.0) <= match_radius_arcsec for m in (xm.get("VSX") or [])):
+    if any((m.get("distance_arcsec") or 99.0) <= match_radius_arcsec and not _vsx_is_transient_entry(m) for m in (xm.get("VSX") or [])):
         vetoes.append("vsx_known_variable")
 
     if any((m.get("distance_arcsec") or 99.0) <= match_radius_arcsec for m in (xm.get("milliquas_v8") or [])):

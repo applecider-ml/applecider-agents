@@ -3,6 +3,7 @@ from .archival_veto import evaluate_archival_evidence
 from .cross_modal import check_cross_modal_contradictions
 from .gcn import (
     annulus_contains,
+    extract_localizations,
     parse_grb_circulars,
     parse_gw_circulars,
     predict_opt_mag_from_xray,
@@ -36,6 +37,7 @@ __all__ = [
     "evaluate_3d_skymap_consistency",
     "evaluate_archival_evidence",
     "evaluate_kn_candidate",
+    "extract_localizations",
     "filter_grb_candidates",
     "flare_rare_score",
     "gcn_extract_grb_constraints",

@@ -1,12 +1,13 @@
 """GRB afterglow candidate filtering (first-alert DRB >= 0.5 + second-detection ranking + GCN localization containment).
 
-Implements the empirically verified rules from the afterglow_score study:
-- First-alert drb >= 0.5 eliminates ~93% of single-detection artifacts while retaining all verified afterglows.
+Rules:
+- A first-alert drb below 0.5 marks a likely artefact; ZTF afterglows have first-alert drb near 1.
 - Candidates with >= 2 positive detections rank ahead of single-detection survivors.
 - Optional circular localization or IPN annulus containment further isolates the counterpart.
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from .gcn import annulus_contains, sep_deg
@@ -18,6 +19,8 @@ def filter_grb_candidates(
     localization: dict[str, float] | None = None,
     ipn_annulus: dict[str, float] | None = None,
     trigger_mjd: float | None = None,
+    localization_scale: float = 1.0,
+    cut_containment: float = 0.99,
 ) -> dict[str, Any]:
     """Filter and rank GRB optical candidates deterministically.
 
@@ -26,6 +29,16 @@ def filter_grb_candidates(
     """
     kept: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
+
+    # A hard cut needs a radius that contains the source with high probability. A radius quoted at 68% (or
+    # 1 sigma, e.g. Fermi GBM statistical errors) is scaled to `cut_containment` for a 2D Gaussian; a radius
+    # with unknown containment is used as quoted, times `localization_scale`.
+    loc_cut_deg = None
+    if localization:
+        loc_cut_deg = float(localization["radius_deg"]) * float(localization_scale)
+        cont = localization.get("containment")
+        if cont is not None and 0.0 < float(cont) < cut_containment:
+            loc_cut_deg *= math.sqrt(math.log(1.0 - cut_containment) / math.log(1.0 - float(cont)))
 
     for c in candidates:
         oid = str(c.get("obj_id") or c.get("objectId") or "unknown")
@@ -46,7 +59,7 @@ def filter_grb_candidates(
         sep_val = None
         if localization and ra is not None and dec is not None:
             sep_val = sep_deg(float(ra), float(dec), float(localization["ra"]), float(localization["dec"]))
-            if sep_val > float(localization["radius_deg"]):
+            if sep_val > loc_cut_deg:
                 reasons.append("outside_gcn_localization")
 
         if ipn_annulus and ra is not None and dec is not None:
@@ -98,6 +111,7 @@ def filter_grb_candidates(
         "n_kept": len(kept),
         "n_rejected": len(rejected),
         "min_drb": min_drb,
+        "localization_cut_deg": round(loc_cut_deg, 6) if loc_cut_deg is not None else None,
         "kept": kept,
         "rejected": rejected,
     }

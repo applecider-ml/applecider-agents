@@ -22,8 +22,8 @@ from .skymap_3d import evaluate_3d_skymap_consistency
 def flare_rare_score(obj_id: str, boom_record: dict[str, Any] | None = None) -> dict[str, Any]:
     """Score an object with flare.rare (supervised rare-class LightGBM on 114 BOOM features + NED distance).
 
-    Complements the label-free FLARE/LUNA anomaly layer: recovers ~86-88% of known rare families
-    (novae, afterglows, FBOTs, LRNe, ILRTs, Ca-rich, LBVs) in the top 2%. Requires flare.rare
+    Complements the label-free FLARE/LUNA anomaly layer for known rare families (novae, afterglows,
+    FBOTs, LRNe, ILRTs, Ca-rich, LBVs). Requires a FLARE release that ships flare.rare
     and FLARE_RARE_DIR (or models/rare); returns an explicit availability message otherwise.
     """
     try:
@@ -52,7 +52,7 @@ def grb_filter_candidates(
     ipn_annulus: dict[str, float] | None = None,
     trigger_mjd: float | None = None,
 ) -> dict[str, Any]:
-    """Filter and rank GRB afterglow sky-map candidates using the verified DRB >= 0.5 and multi-detection rule."""
+    """Filter and rank GRB afterglow sky-map candidates using the DRB >= 0.5 and multi-detection rule; a localization with a `containment` below 0.99 is widened before it cuts."""
     return filter_grb_candidates(
         candidates,
         min_drb=min_drb,
@@ -64,7 +64,7 @@ def grb_filter_candidates(
 
 @beta_tool
 def kn_evaluate_candidate(boom_record: dict[str, Any], trigger_mjd: float | None = None) -> dict[str, Any]:
-    """Apply verified deterministic GW/KN vetoes (star, moving, Gaia, VSX, Milliquas, pre-trigger) and forced-photometry fade diagnostics."""
+    """Apply deterministic GW/KN vetoes (star, moving, Gaia, VSX, Milliquas, pre-trigger) and forced-photometry fade diagnostics."""
     return evaluate_kn_candidate(boom_record, trigger_mjd=trigger_mjd)
 
 
@@ -76,7 +76,7 @@ def gcn_track_gw_event(event_id: str, circulars: list[dict[str, Any]]) -> dict[s
 
 @beta_tool
 def gcn_extract_grb_constraints(grb_id: str, circulars: list[dict[str, Any]]) -> dict[str, Any]:
-    """Extract grounded GRB physical constraints (T90 short/long, IPN annuli, X-ray flux -> beta_OX optical range, optical detections/upper limits, redshift) from GCN circulars."""
+    """Extract grounded GRB physical constraints (T90 short/long, IPN annuli, X-ray flux -> beta_OX optical range, optical detections/upper limits, redshift, quoted sky positions) from GCN circulars."""
     return parse_grb_circulars(grb_id, circulars)
 
 

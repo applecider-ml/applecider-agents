@@ -1,8 +1,7 @@
 """Cross-Modal Physical Contradiction Detector (FLARE photometry + ASTRANet spectrum + host z/M_peak + GW/GRB context).
 
-Implements the physical-fusion finding (fusion3-spectra-fusion): checking luminosity (M_peak) and
-timescale conditional on spectroscopic/photometric class triples anomaly TPR at 1% FPR (0.15 -> 0.46)
-and prevents KN-only rejection of near-axis KN + afterglow sums.
+Checks luminosity (M_peak) and timescale conditional on the spectroscopic or photometric class, and
+routes blue fast-fading sources in an active GW trigger to both the kilonova and the afterglow channel.
 """
 from __future__ import annotations
 

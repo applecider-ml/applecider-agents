@@ -14,6 +14,7 @@ import numpy as np
 # Precomputed flat LambdaCDM luminosity distance grid (H0=70 km/s/Mpc, Omega_m=0.3)
 _ZG = np.linspace(0.0, 3.0, 3001)
 _E = 1.0 / np.sqrt(0.3 * (1.0 + _ZG) ** 3 + 0.7)
+_trapz = getattr(np, "trapezoid", None) or np.trapz  # numpy 1.x and 2.x
 _DC = np.concatenate([[0.0], np.cumsum(0.5 * (_E[1:] + _E[:-1]) * np.diff(_ZG))]) * 299792.458 / 70.0
 
 
@@ -33,14 +34,14 @@ def conditional_distance_cdf(d_mpc: float, distmu: float, distsigma: float) -> d
     log_p = -0.5 * ((r - distmu) / distsigma) ** 2
     log_p -= log_p.max()
     pdf = (r ** 2) * np.exp(log_p)
-    area = float(np.trapezoid(pdf, r))
+    area = float(_trapz(pdf, r))
     if area <= 0 or not math.isfinite(area):
         return {"mean_mpc": None, "std_mpc": None, "cdf": None, "two_sided_p": None, "z_score": None}
     pdf /= area
-    mean = float(np.trapezoid(r * pdf, r))
-    var = float(np.trapezoid(((r - mean) ** 2) * pdf, r))
+    mean = float(_trapz(r * pdf, r))
+    var = float(_trapz(((r - mean) ** 2) * pdf, r))
     std = math.sqrt(max(var, 1e-6))
-    cdf = float(np.trapezoid(pdf[r <= d_mpc], r[r <= d_mpc])) if d_mpc > 0 else 0.0
+    cdf = float(_trapz(pdf[r <= d_mpc], r[r <= d_mpc])) if d_mpc > 0 else 0.0
     cdf = max(0.0, min(1.0, cdf))
     two_sided_p = min(1.0, 2.0 * min(cdf, 1.0 - cdf))
     z_score = (d_mpc - mean) / std
@@ -55,9 +56,12 @@ def conditional_distance_cdf(d_mpc: float, distmu: float, distsigma: float) -> d
 
 def _lookup_skymap_pixel(skymap_path: str, ra_deg: float, dec_deg: float) -> dict[str, Any]:
     """Read 2D credible level and 3D (DISTMU, DISTSIGMA, DISTNORM) at (ra, dec) from a FITS skymap."""
-    from astropy.io import fits
-    import astropy.units as u
-    from astropy_healpix import HEALPix, uniq_to_level_ipix
+    try:
+        from astropy.io import fits
+        import astropy.units as u
+        from astropy_healpix import HEALPix, uniq_to_level_ipix
+    except ImportError as e:  # pragma: no cover
+        return {"error": f"skymap lookup needs the 'multimessenger' extra (astropy, astropy-healpix): {e}"}
 
     with fits.open(skymap_path) as hdul:
         data = hdul[1].data
