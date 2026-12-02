@@ -47,6 +47,33 @@ def main(argv=None):
         parser.add_argument("--model", choices=["flare", "astranet", "joint"], default="joint")
         parser.add_argument("--horizon", type=float, default=100.0)
         parser.add_argument("--llm", action="store_true", help="Add an advisory LLM review to measured evidence")
+
+    mm = sub.add_parser("multimessenger", help="GCN GW/GRB circular tools, GRB DRB filter, and KN evaluator")
+    mm_sub = mm.add_subparsers(dest="mm_cmd", required=True)
+    mm_gw = mm_sub.add_parser("gcn-gw", help="Track GW event status and optical candidates from a GCN packet JSON")
+    mm_gw.add_argument("packet_json")
+    mm_grb = mm_sub.add_parser("gcn-grb", help="Extract GRB physical constraints from a GCN packet JSON")
+    mm_grb.add_argument("packet_json")
+    mm_flt = mm_sub.add_parser("grb-filter", help="Filter GRB sky-map candidates JSON with DRB >= 0.5 + 2nd detection rule")
+    mm_flt.add_argument("candidates_json")
+    mm_flt.add_argument("--min-drb", type=float, default=0.5)
+    mm_kn = mm_sub.add_parser("kn-eval", help="Run deterministic KN vetoes and forced-flux fade diagnostics on a BOOM record JSON")
+    mm_kn.add_argument("record_json")
+    mm_kn.add_argument("--trigger-mjd", type=float, default=None)
+    mm_3d = mm_sub.add_parser("skymap-3d", help="Check 2D credible level and 3D GW skymap distance consistency")
+    mm_3d.add_argument("skymap_fits")
+    mm_3d.add_argument("--ra", type=float, required=True)
+    mm_3d.add_argument("--dec", type=float, required=True)
+    mm_3d.add_argument("--host-z", type=float, default=None)
+    mm_3d.add_argument("--host-dist-mpc", type=float, default=None)
+    mm_wh = mm_sub.add_parser("wide-host", help="Resolve wide-field host association via d_DLR and projected kpc offset")
+    mm_wh.add_argument("--ra", type=float, required=True)
+    mm_wh.add_argument("--dec", type=float, required=True)
+    mm_wh.add_argument("--peak-mag", type=float, default=None)
+    mm_wh.add_argument("--catalog-50mgc", default=None)
+    mm_av = mm_sub.add_parser("archival-veto", help="Run archival multi-survey, M-dwarf locus, and mid-IR progenitor checks on a BOOM record JSON")
+    mm_av.add_argument("record_json")
+    mm_av.add_argument("--trigger-mjd", type=float, default=None)
     a = ap.parse_args(argv)
     if a.cmd == "triage":
         from .core.loop import triage
@@ -121,6 +148,35 @@ def main(argv=None):
             scanner = BoomScanner(client=client, model=a.model)
             board = scanner.scan(limit=a.limit, min_detections=a.min_det, max_mag=a.max_mag, use_llm=a.llm)
             print(board.summary_table())
+    elif a.cmd == "multimessenger":
+        from .multimessenger import (
+            evaluate_3d_skymap_consistency,
+            evaluate_archival_evidence,
+            evaluate_kn_candidate,
+            filter_grb_candidates,
+            parse_grb_circulars,
+            parse_gw_circulars,
+            resolve_wide_host,
+        )
+        if a.mm_cmd == "gcn-gw":
+            pkt = json.load(open(a.packet_json))
+            print(json.dumps(parse_gw_circulars(pkt.get("event", "GW"), pkt.get("circulars", [])), indent=2))
+        elif a.mm_cmd == "gcn-grb":
+            pkt = json.load(open(a.packet_json))
+            print(json.dumps(parse_grb_circulars(pkt.get("grb", "GRB"), pkt.get("circulars", [])), indent=2))
+        elif a.mm_cmd == "grb-filter":
+            cands = json.load(open(a.candidates_json))
+            print(json.dumps(filter_grb_candidates(cands, min_drb=a.min_drb), indent=2))
+        elif a.mm_cmd == "kn-eval":
+            rec = json.load(open(a.record_json))
+            print(json.dumps(evaluate_kn_candidate(rec, trigger_mjd=a.trigger_mjd), indent=2))
+        elif a.mm_cmd == "skymap-3d":
+            print(json.dumps(evaluate_3d_skymap_consistency(a.skymap_fits, a.ra, a.dec, host_z=a.host_z, host_dist_mpc=a.host_dist_mpc), indent=2))
+        elif a.mm_cmd == "wide-host":
+            print(json.dumps(resolve_wide_host(a.ra, a.dec, peak_mag=a.peak_mag, catalog_50mgc_path=a.catalog_50mgc), indent=2))
+        elif a.mm_cmd == "archival-veto":
+            rec = json.load(open(a.record_json))
+            print(json.dumps(evaluate_archival_evidence(rec, trigger_mjd=a.trigger_mjd), indent=2))
 
 
 if __name__ == "__main__":
