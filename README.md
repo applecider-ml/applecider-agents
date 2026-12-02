@@ -14,13 +14,16 @@ gets posted where. **Every number in a report comes from a tool call; the langua
 applecider_agents/
   core/           report.py (typed Report), object_tools.py (photometry, context, full history, BTS, TNS),
                   loop.py (Claude tool-use loop), mcp.py (one server, all models), skyportal_client.py, eval.py, registry.py
-  collaboration/  Multi-agent investigation & debate (TriageSpecialist, PhotometrySpecialist,
-                  AnomalySpecialist, ContextSpecialist, and LeadScientist debate reconciliation)
+  collaboration/  Multi-agent investigation, evidence-gated falsifier (falsifier.py), and specialist reconciliation
+  multimessenger/ GCN GW/GRB circular readers with verbatim guards, GRB DRB filter, KN forced-photometry vetoes,
+                  3D LVK skymap consistency, wide-field host resolver, archival veto, cross-modal contradiction checks
   boom_connector/ Adapter and scanner for the BOOM alert broker (ZTF alert collections,
                   pre-staged crossmatches, discovery leaderboards, and UI card export)
   flare/          tools.py (flare_classify, flare_anomaly, flare_analyze_photometry), triage.py (reading guide + rule verdict)
   astranet/       tools.py (get_spectra, astranet_classify, astranet_novelty), triage.py (reading guide + rule verdict)
 ```
+
+![AppleCiDEr Agents Architecture](docs/architecture_v2.svg)
 
 ## Install and run
 
@@ -35,7 +38,7 @@ applecider-agents mcp --transport streamable-http --port 8765 --models flare
 applecider-agents eval --model flare --list ood  # the benchmark's out-of-taxonomy hold-out, run blind (no catalogue tools)
 ```
 
-For an interactive visual overview of the multi-agent architecture, the four specialists, and realistic discovery scenarios, open [docs/index.html](docs/index.html) (or deploy via GitHub Pages).
+For an interactive visual overview of the multi-agent architecture, open [docs/index.html](docs/index.html) (or deploy via GitHub Pages). For step-by-step collaborator instructions on running with the **Gemini 4 API** or connecting all 21 MCP tools to **Antigravity**, see [docs/gemini_and_antigravity.md](docs/gemini_and_antigravity.md).
 
 The benchmark tables (catalogue and context blocks) are read from the public flare repository and cached
 locally on first use; light curves come from local event files when `APPLECIDER_EVENTS_DIRS` is set and
