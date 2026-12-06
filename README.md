@@ -143,3 +143,7 @@ A folder with `tools.py` (the model's `@beta_tool` functions), `triage.py` (a re
 rule-based verdict returning `core.report.Report`), and an `__init__.py` that builds and registers a
 `core.registry.ModelAgent`. The object tools, the LLM loop, the MCP server, the eval harness and the
 SkyPortal gate are shared.
+
+## Related repositories
+
+- [LUSTRE](https://github.com/appleweiping/LUSTRE) — standalone evaluation and continuous photometric reprogramming of open-weight language models on ZTF-BTS and PLAsTiCC light curves, with deterministic physical response checks and missingness-stratified conformal sets.
