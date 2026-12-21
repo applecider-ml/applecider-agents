@@ -5,9 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "applecider-agents"
 version = "0.2.0"
-description = "Triage agents for the AppleCiDEr transient models: deterministic tools, a typed report, an LLM loop, one MCP server, a SkyPortal gate"
+description = "Collaborative machine-learning and language-model agents for multi-messenger transient discovery"
+readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.10"
 dependencies = ["anthropic>=1.6", "pydantic>=2", "numpy", "pandas"]
+
+[project.urls]
+Homepage = "https://github.com/applecider-ml/applecider-agents"
+Repository = "https://github.com/applecider-ml/applecider-agents"
+Issues = "https://github.com/applecider-ml/applecider-agents/issues"
 
 [project.optional-dependencies]
 flare = ["flare-transients[skyportal]"]

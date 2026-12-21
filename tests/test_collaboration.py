@@ -15,6 +15,7 @@ TEST = "ZTF19acbzgog"      # the paper's worked-example nova
 
 
 def test_specialists_individual_assessments():
+    pytest.importorskip("flare", reason="optional [flare] extra is required")
     triage_spec = TriageSpecialist()
     t_known = triage_spec.assess(KNOWN, horizon_days=100.0)
     assert t_known.role == "triage"

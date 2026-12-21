@@ -1,5 +1,6 @@
 """Tests for the BOOM alert broker connector module."""
 from pathlib import Path
+import pytest
 from applecider_agents.boom_connector import (
     BoomConnectorClient,
     adapt_boom_object,
@@ -35,6 +36,7 @@ def test_boom_connector_client_with_fixture():
 
 
 def test_adapt_boom_object_and_seed():
+    pytest.importorskip("flare", reason="optional [flare] extra is required")
     client = BoomConnectorClient(fixture_file=FIXTURE_PATH)
     ev, ctx = adapt_boom_object("ZTF25abhoijc", client=client, seed_core=True)
 
@@ -45,6 +47,7 @@ def test_adapt_boom_object_and_seed():
 
 
 def test_boom_scanner_leaderboard():
+    pytest.importorskip("flare", reason="optional [flare] extra is required")
     client = BoomConnectorClient(fixture_file=FIXTURE_PATH)
     scanner = BoomScanner(client=client, model="flare")
 
@@ -63,6 +66,7 @@ def test_boom_scanner_leaderboard():
 
 
 def test_boom_publisher_annotation_and_ui_card():
+    pytest.importorskip("flare", reason="optional [flare] extra is required")
     client = BoomConnectorClient(fixture_file=FIXTURE_PATH)
     adapt_boom_object("ZTF25abhoijc", client=client, seed_core=True)
     report = collaborate("ZTF25abhoijc", model="flare", horizon_days=100.0)

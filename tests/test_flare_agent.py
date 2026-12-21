@@ -1,6 +1,10 @@
 """Runs without an API key. Needs network: the benchmark tables are fetched from the flare
 repository on first use and light curves come from the broker archive through flare.fetch."""
 import json, asyncio
+import pytest
+
+pytest.importorskip("flare", reason="optional [flare] extra is required")
+
 from applecider_agents.core import object_tools as O, registry
 from applecider_agents.flare import tools as T, AGENT
 from applecider_agents.core.report import Report

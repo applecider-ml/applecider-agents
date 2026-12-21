@@ -198,6 +198,7 @@ def test_blind_evaluation_hides_catalogue_and_tns(outputs, monkeypatch):
 
 
 def test_mcp_exposes_joint_tools(outputs, monkeypatch):
+    pytest.importorskip("flare", reason="optional [flare] extra is required")
     import asyncio
     from applecider_agents.core.mcp import build
     server = build(["flare", "astranet"])

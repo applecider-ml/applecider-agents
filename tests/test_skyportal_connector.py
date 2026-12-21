@@ -5,6 +5,9 @@ from urllib.parse import urlparse, parse_qs
 from types import SimpleNamespace
 import numpy as np
 import pytest
+
+pytest.importorskip("flare", reason="optional [flare] extra is required")
+
 from applecider_agents.core.skyportal_client import SkyPortal, publish
 from applecider_agents.core import data as D
 from applecider_agents.astranet import tools as A

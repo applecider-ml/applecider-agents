@@ -1,0 +1,56 @@
+cff-version: 1.2.0
+title: "applecider-agents: Collaborative machine-learning and language-model agents for multi-messenger transient discovery"
+message: "If you use this software in your research, please cite both the software and the accompanying manuscript."
+type: software
+version: "0.2.0"
+date-released: "2026-12-21"
+license: MIT
+repository-code: "https://github.com/applecider-ml/applecider-agents"
+authors:
+  - family-names: Sasli
+    given-names: Argyro
+    orcid: "https://orcid.org/0000-0001-7357-0889"
+    affiliation: "School of Physics and Astronomy, University of Minnesota"
+  - family-names: Conforti
+    given-names: Leo
+    orcid: "https://orcid.org/0009-0000-7512-9157"
+    affiliation: "School of Physics and Astronomy, University of Minnesota"
+  - family-names: Le Calloch
+    given-names: Antoine
+    orcid: "https://orcid.org/0009-0009-7000-8343"
+    affiliation: "School of Physics and Astronomy, University of Minnesota"
+  - family-names: Sharma Chaudhary
+    given-names: Sushant
+    orcid: "https://orcid.org/0000-0003-1314-4241"
+    affiliation: "School of Physics and Astronomy, University of Minnesota"
+  - family-names: Maharjan
+    given-names: Sneha
+    orcid: "https://orcid.org/0000-0001-7922-8494"
+    affiliation: "School of Physics and Astronomy, University of Minnesota"
+  - family-names: Coughlin
+    given-names: Michael
+    orcid: "https://orcid.org/0000-0002-8262-2924"
+    affiliation: "School of Physics and Astronomy, University of Minnesota"
+preferred-citation:
+  type: article
+  title: "Collaborative machine-learning and language-model agents for multi-messenger transient discovery"
+  year: 2026
+  authors:
+    - family-names: Sasli
+      given-names: Argyro
+      orcid: "https://orcid.org/0000-0001-7357-0889"
+    - family-names: Conforti
+      given-names: Leo
+      orcid: "https://orcid.org/0009-0000-7512-9157"
+    - family-names: Le Calloch
+      given-names: Antoine
+      orcid: "https://orcid.org/0009-0009-7000-8343"
+    - family-names: Sharma Chaudhary
+      given-names: Sushant
+      orcid: "https://orcid.org/0000-0003-1314-4241"
+    - family-names: Maharjan
+      given-names: Sneha
+      orcid: "https://orcid.org/0000-0001-7922-8494"
+    - family-names: Coughlin
+      given-names: Michael
+      orcid: "https://orcid.org/0000-0002-8262-2924"
