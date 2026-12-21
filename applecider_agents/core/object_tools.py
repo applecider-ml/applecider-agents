@@ -6,8 +6,26 @@ import json, math, urllib.request, urllib.parse
 import numpy as np
 from anthropic.lib.tools import beta_tool
 from . import config as C, data as DATA
-from flare import data as D
-from flare.context import m_pseudo
+
+try:
+    from flare import data as D
+    from flare.context import m_pseudo
+except ImportError:
+    D = None
+
+    def m_pseudo(peak_mag: float, z: float) -> float:
+        """Fallback flat-LCDM pseudo-absolute magnitude when flare-transients is not installed."""
+        d_mpc = (299792.458 / 67.4) * float(z) * (1.0 + 0.5 * (1.0 - (-0.53)) * float(z))
+        return float(peak_mag) - (5.0 * math.log10(max(d_mpc, 1e-6)) + 25.0)
+
+
+def _require_flare_data():
+    if D is None:
+        raise ImportError(
+            "flare-transients is required for photometry event reconstruction; "
+            "install with: pip install 'applecider-agents[flare]'"
+        )
+    return D
 
 BAND = {0: "g", 1: "r", 2: "i"}
 
@@ -20,8 +38,9 @@ def _f(x, nd=3):
 
 
 def _events_and_context(obj_id, horizon_days=100.0):
+    flare_data = _require_flare_data()
     ev = DATA.events(obj_id, horizon_days)
-    peak = float(23.9 - 2.5 * ev[:, D.COL["logflux"]].max())
+    peak = float(23.9 - 2.5 * ev[:, flare_data.COL["logflux"]].max())
     return ev, peak, DATA.context(obj_id, peak_mag=peak)
 
 
@@ -31,13 +50,15 @@ def get_photometry(obj_id: str, horizon_days: float = 100.0) -> dict:
     latest magnitudes, rise and fade, and a down-sampled list of (day, band, mag, err).
     Days count from the first detection; horizon_days shows only the first N days."""
     try:
-        ev, peak, _ = _events_and_context(obj_id, horizon_days); bands = D.reconstruct_bands(ev)
+        flare_data = _require_flare_data()
+        ev, peak, _ = _events_and_context(obj_id, horizon_days)
+        bands = flare_data.reconstruct_bands(ev)
         out = dict(obj_id=obj_id, horizon_days=horizon_days, n_detections=int(len(ev)), span_days=_f(ev[:, 0].max(), 1), peak_mag_observed=_f(peak, 2), bands={})
         for b, lc in bands.items():
             mag = 23.9 - 2.5 * np.asarray(lc.logflux); i = int(np.argmin(mag))
             out["bands"][b] = dict(n=int(len(mag)), peak_mag=_f(mag[i], 2), peak_day=_f(lc.t[i], 1), first_mag=_f(mag[0], 2), last_mag=_f(mag[-1], 2), last_day=_f(lc.t[-1], 1), rise_days=_f(lc.t[i] - lc.t[0], 1), fade_after_peak_mag=_f(mag[-1] - mag[i], 2))
         step = max(1, len(ev) // 30)
-        out["points"] = [[_f(r[0], 1), BAND.get(int(r[D.COL["band_id"]]), "?"), _f(23.9 - 2.5 * r[D.COL["logflux"]], 2), _f(2.5 * r[D.COL["logflux_err"]], 2)] for r in ev[::step]]
+        out["points"] = [[_f(r[0], 1), BAND.get(int(r[flare_data.COL["band_id"]]), "?"), _f(23.9 - 2.5 * r[flare_data.COL["logflux"]], 2), _f(2.5 * r[flare_data.COL["logflux_err"]], 2)] for r in ev[::step]]
         return out
     except Exception as e:
         return dict(error=f"{type(e).__name__}: {e}")

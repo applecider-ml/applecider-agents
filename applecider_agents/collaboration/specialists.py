@@ -7,10 +7,15 @@ Each specialist evaluates the object strictly using tool calls from their domain
 - ContextSpecialist: host galaxy association, photo-z / pseudo-luminosity, Gaia astrometry, WISE infrared
 """
 from __future__ import annotations
+from types import SimpleNamespace
 from typing import Dict, Any, Optional
 from .schemas import SpecialistAssessment
 from ..core import object_tools as O
-from ..flare import tools as F
+
+try:
+    from ..flare import tools as F
+except ImportError:
+    F = SimpleNamespace(flare_classify=None, flare_anomaly=None)
 
 
 class TriageSpecialist:

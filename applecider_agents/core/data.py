@@ -14,8 +14,42 @@ from functools import lru_cache
 from pathlib import Path
 import numpy as np, pandas as pd
 from . import config as C
-from flare import data as D                                   # AppleCiDEr 15-column event format
-from flare.config import HOST_COLS, GW_COLS, POS_COLS
+
+try:
+    from flare import data as _FLARE_DATA  # AppleCiDEr 15-column event format
+    from flare.config import GW_COLS, HOST_COLS, POS_COLS
+except ImportError:
+    _FLARE_DATA = None
+    HOST_COLS = [
+        "host_sep",
+        "host_rmag",
+        "host_g_r",
+        "host_r_i",
+        "host_i_z",
+        "host_kron_rad",
+        "host_sgscore",
+        "d_dlr",
+    ]
+    GW_COLS = [
+        "gaia_sep",
+        "gaia_gmag",
+        "gaia_parallax",
+        "gaia_pm",
+        "gaia_ruwe",
+        "wise_w1",
+        "wise_w2",
+        "wise_w1_w2",
+    ]
+    POS_COLS = ["ps1_sep", "ps1_sgscore", "ps1_rmag", "ps1_g_r"]
+
+
+def _require_flare_data():
+    if _FLARE_DATA is None:
+        raise ImportError(
+            "flare-transients is required for local .npz event loading; "
+            "install with: pip install 'applecider-agents[flare]'"
+        )
+    return _FLARE_DATA
 
 TABLES = {"hosts.csv": HOST_COLS, "hosts_photoz.csv": ["z_phot", "z_spec"], "context_gaia_wise.csv": GW_COLS, "ps1_position.csv": POS_COLS}
 _SEEDED: dict = {}
@@ -72,7 +106,7 @@ def events(obj_id: str, horizon_days: float = 100.0) -> np.ndarray:
         return arr[arr[:, 0] <= horizon_days]
     p = local_event_path(obj_id)
     if p is not None:
-        return D.load_events(str(p), horizon_days=horizon_days)
+        return _require_flare_data().load_events(str(p), horizon_days=horizon_days)
     from flare.fetch import fetch_events
     arr = fetch_events(obj_id, horizon_days=horizon_days)
     if arr is None or not len(arr):
@@ -166,9 +200,10 @@ def history(obj_id: str) -> dict:
                     n_per_band={b: int((bands == k).sum()) for k, b in ((1, "g"), (2, "r"), (3, "i"))})
     p = local_event_path(obj_id)
     if p is not None:
-        ev = D.load_events(str(p))
-        t = ev[:, D.COL["dt"]]
-        fid = ev[:, D.COL["band_id"]].astype(int)
+        flare_data = _require_flare_data()
+        ev = flare_data.load_events(str(p))
+        t = ev[:, flare_data.COL["dt"]]
+        fid = ev[:, flare_data.COL["band_id"]].astype(int)
         return dict(found=True, n_detections=int(len(ev)), first_mjd=0.0, last_mjd=round(float(t.max()), 3),
                     activity_span_days=round(float(t.max() - t.min()), 1),
                     n_per_band={b: int((fid == k).sum()) for k, b in ((0, "g"), (1, "r"), (2, "i"))})

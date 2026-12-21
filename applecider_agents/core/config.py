@@ -30,6 +30,8 @@ API_KEY = os.environ.get("APPLECIDER_AGENTS_API_KEY") or (
 MAX_TOKENS = int(os.environ["APPLECIDER_AGENTS_MAX_TOKENS"]) if os.environ.get("APPLECIDER_AGENTS_MAX_TOKENS") else None
 TEMPERATURE = float(os.environ.get("APPLECIDER_AGENTS_TEMPERATURE", "0"))
 REQUEST_TIMEOUT = float(os.environ.get("APPLECIDER_AGENTS_TIMEOUT", "600"))
+REQUEST_RETRIES = int(os.environ.get("APPLECIDER_AGENTS_RETRIES", "3"))
+RETRY_BACKOFF_S = float(os.environ.get("APPLECIDER_AGENTS_RETRY_BACKOFF", "1.5"))
 MAX_ITERATIONS = int(os.environ.get("APPLECIDER_AGENTS_MAX_ITER", "12"))
 FALLBACKS = os.environ.get("APPLECIDER_AGENTS_FALLBACKS", "1") == "1"
 BASE_RATE = float(os.environ.get("FLARE_BASE_RATE", "0.0326"))  # the benchmark's prior; a raw stream is far poorer in rarities

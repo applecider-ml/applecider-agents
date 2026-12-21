@@ -74,6 +74,20 @@ def main(argv=None):
     mm_av = mm_sub.add_parser("archival-veto", help="Run archival multi-survey, M-dwarf locus, and mid-IR progenitor checks on a BOOM record JSON")
     mm_av.add_argument("record_json")
     mm_av.add_argument("--trigger-mjd", type=float, default=None)
+    mm_camp = mm_sub.add_parser("track-campaign", help="Run multi-pipeline optical/XRT + provenance-guarded GCN campaign tracking")
+    mm_camp.add_argument("episode_json")
+    mm_camp.add_argument("--llm", action="store_true", help="Enable OpenAI-compatible LLM circular reader (default deterministic optical/XRT only)")
+    mm_camp.add_argument("--guard-repair", action="store_true", help="Enable bounded single-turn guard-feedback repair on ProvenanceGuard rejections")
+
+    zl = sub.add_parser("zero-label", help="AST-sandboxed zero-label phenomenological discovery and causal intra-night features")
+    zl_sub = zl.add_subparsers(dest="zl_cmd", required=True)
+    zl_sc = zl_sub.add_parser("score", help="Run an AST-sandboxed score(f) program over a feature JSON list and optionally rank-fuse with ML scores")
+    zl_sc.add_argument("program_py")
+    zl_sc.add_argument("features_json")
+    zl_sc.add_argument("--ml-scores", default=None, help="Optional JSON list of ML scores to rank-average 50/50 with the agent program")
+    zl_in = zl_sub.add_parser("intranight", help="Extract six strictly causal exposure-level intra-night features from a detections JSON list")
+    zl_in.add_argument("detections_json")
+    zl_in.add_argument("--t-cut", type=float, default=None)
     a = ap.parse_args(argv)
     if a.cmd == "triage":
         from .core.loop import triage
@@ -177,6 +191,31 @@ def main(argv=None):
         elif a.mm_cmd == "archival-veto":
             rec = json.load(open(a.record_json))
             print(json.dumps(evaluate_archival_evidence(rec, trigger_mjd=a.trigger_mjd), indent=2))
+        elif a.mm_cmd == "track-campaign":
+            from .multimessenger.campaign import MultiPipelineCampaignRunner
+
+            ep = json.load(open(a.episode_json))
+            runner = MultiPipelineCampaignRunner(use_llm=a.llm, guard_repair=a.guard_repair)
+            print(json.dumps(runner.run_episode(ep), indent=2))
+    elif a.cmd == "zero-label":
+        from .zero_label import (
+            combine_ml_and_agent_ranks,
+            extract_intranight_features,
+            run_scoring_program,
+        )
+
+        if a.zl_cmd == "score":
+            src = open(a.program_py).read()
+            rows = json.load(open(a.features_json))
+            scores, err = run_scoring_program(src, rows)
+            out = {"scores": scores, "error": err}
+            if scores is not None and a.ml_scores:
+                ml_vals = json.load(open(a.ml_scores))
+                out["combined_ranks"] = combine_ml_and_agent_ranks(ml_vals, scores).tolist()
+            print(json.dumps(out, indent=2))
+        elif a.zl_cmd == "intranight":
+            dets = json.load(open(a.detections_json))
+            print(json.dumps(extract_intranight_features(dets, t_cut=a.t_cut), indent=2))
 
 
 if __name__ == "__main__":

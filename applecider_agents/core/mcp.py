@@ -82,6 +82,66 @@ def build(models=None) -> MCPServer:
             )
         )
     server.tool(name="evidence_falsifier")(evidence_falsifier)
+
+    def score_zero_label_program(
+        program_source: str,
+        feature_rows: list[dict],
+        ml_scores: list[float] | None = None,
+    ) -> dict:
+        """Execute an AST-sandboxed zero-label score(f) function and optionally rank-fuse with ML scores."""
+        from ..zero_label import combine_ml_and_agent_ranks, run_scoring_program
+
+        scores, err = run_scoring_program(program_source, feature_rows)
+        out = {"scores": scores, "error": err}
+        if scores is not None and ml_scores is not None:
+            out["combined_ranks"] = combine_ml_and_agent_ranks(ml_scores, scores).tolist()
+        return _j(out)
+
+    server.tool(name="score_zero_label_program")(score_zero_label_program)
+
+    def extract_intranight_features_tool(
+        detections: list[list[float]],
+        t_cut: float | None = None,
+    ) -> dict:
+        """Extract six strictly causal exposure-level intra-night features from (mjd, band, mag, magerr) detections."""
+        from ..zero_label import extract_intranight_features
+
+        return _j(extract_intranight_features(detections, t_cut=t_cut))
+
+    server.tool(name="extract_intranight_features")(extract_intranight_features_tool)
+
+    def verify_provenance_turn(
+        known_candidates: list[str],
+        proposed_updates: dict,
+        batch_circulars: list[dict],
+    ) -> dict:
+        """Verify multi-messenger circular updates with closed candidate enumeration and verbatim >=10-char quote checks."""
+        from ..multimessenger.provenance import ProvenanceGuard
+
+        guard = ProvenanceGuard(set(known_candidates))
+        clean, accepted, rejected = guard.validate_turn(proposed_updates, batch_circulars)
+        return _j(
+            {
+                "clean": clean,
+                "accepted": accepted,
+                "rejected": rejected,
+                "rejection_reasons": guard.rejection_reasons,
+            }
+        )
+
+    server.tool(name="verify_provenance_turn")(verify_provenance_turn)
+
+    def combine_specialist_consensus(
+        snapshot_a: dict,
+        snapshot_b: dict,
+        mode: str = "union",
+    ) -> dict:
+        """Deterministically combine two specialist campaign snapshots, flagging direct confirm-vs-veto conflicts."""
+        from ..multimessenger.supervisor import combine_specialist_snapshots
+
+        return _j(combine_specialist_snapshots(snapshot_a, snapshot_b, mode=mode))
+
+    server.tool(name="combine_specialist_consensus")(combine_specialist_consensus)
     return server
 
 

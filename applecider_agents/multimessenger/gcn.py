@@ -38,8 +38,16 @@ DIST_RE = re.compile(r"(?:luminosity\s+)?distance\s*(?:of|=|is|:)?\s*(\d+(?:\.\d
 AREA_RE = re.compile(r"90%\s*(?:credible\s*)?(?:region|area|localization)[^0-9]{0,25}(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:deg|sq)", re.I)
 
 SPEC_RULEOUT_RE = re.compile(
-    r"\b(?:SN\s*I[abc]?|SN\s*II[PbnL]?|Type\s+I[abc]|Type\s+II|CV|cataclysmic\s+variable|"
+    r"\b(?:SN\s*I[ab]|SN\s*Ic(?!-BL)|SN\s*II[PbnL]?|Type\s+I[ab]|Type\s+Ic(?!-BL)|Type\s+II|CV|cataclysmic\s+variable|"
     r"dwarf\s+nova|AGN|QSO|quasar|M-?dwarf|galactic\s+star|variable\s+star|TDE|nova)\b",
+    re.I,
+)
+SURVEY_NAME_GUARD_RE = re.compile(
+    r"\b(?:supernova\s+survey|automated\s+survey\s+for\s+supernov\w*|ASAS-?SN|La\s+Silla\s*[-–]\s*QUEST)\b",
+    re.I,
+)
+GRB_SN_ASSOC_RE = re.compile(
+    r"\b(?:associated\s+supernova|broad[-\s]*lined\s+Type\s+Ic|Ic-BL|emerging\s+supernova|GRB-?SN)\b",
     re.I,
 )
 PREMERGER_RE = re.compile(
@@ -312,6 +320,10 @@ def parse_gw_circulars(event_id: str, circulars: list[dict[str, Any]], event_ali
                 # a hedged statement ("we caution the possibility that this is an asteroid") is no rule-out
                 if HEDGE_RE.search(sentence[max(0, m.start() - 70):m.start()]) and not confirmed:
                     continue
+                if st_name == "ruled_out_spectroscopy":
+                    ctx_win = sentence[max(0, m.start() - 50):min(len(sentence), m.end() + 50)]
+                    if SURVEY_NAME_GUARD_RE.search(ctx_win) or GRB_SN_ASSOC_RE.search(sentence):
+                        continue
                 return st_name, m
         return None
 
@@ -326,7 +338,7 @@ def parse_gw_circulars(event_id: str, circulars: list[dict[str, Any]], event_ali
             m_ret = RETRACT_RE.search(txt)
             # only circulars written by the collaboration set the event status, distance and area
             from_lvk = bool(re.search(r"LIGO\s+Scientific\s+Collaboration|LVK\s+Collaboration|Virgo\s+Collaboration", body[:600], re.I))
-            if m_ret and from_lvk:
+            if m_ret and from_lvk and not _negated(txt, m_ret.start()):
                 ev_status, ev_cid, ev_quote = "retracted", cid, _quote_slice(txt, m_ret.start(), m_ret.end())
             elif ev_status != "retracted" and from_lvk:
                 m_dg = DOWNGRADE_RE.search(txt)

@@ -14,7 +14,30 @@ import numpy as np
 from . import data as DATA
 
 SAFE_HISTORY_KEYS = ("found", "n_detections", "activity_span_days", "n_per_band")
-NAME_PATTERNS = (r"ZTF\d{2}[a-z]{3,}", r"\bAT ?20\d{2}[a-z]+", r"\bSN ?20\d{2}[a-z]+", r"\b(19|20)\d{2}-\d{2}-\d{2}")
+NAME_PATTERNS = (
+    r"ZTF\d{2}[a-z]{3,}",
+    r"\bAT ?20\d{2}[a-z]+",
+    r"\bSN ?20\d{2}[a-z]+",
+    r"\b(19|20)\d{2}-\d{2}-\d{2}",
+    r"\b(?:GW|GRB)\s?\d{6}[A-Za-z]?\b",
+    r"\bS\d{6}[a-z]{1,3}\b",
+    r"\b(?:GOTO|ATLAS|PS|DG|Gaia|WINTER)\d{2}[a-zA-Z]{2,7}\b",
+    r"\bNGC\s*4993\b",
+)
+_BLIND_DROP_KEYS = {
+    "ra",
+    "dec",
+    "obj_id",
+    "ztfid",
+    "tns_name",
+    "tns_id",
+    "classification",
+    "human_classification",
+    "transient_z",
+    "transient_spec_z",
+    "original_rank",
+    "group_rank",
+}
 
 
 def anonymous_ids(real_ids, seed: int = 0, prefix: str = "obj_"):
@@ -62,6 +85,49 @@ def leak_scan(anon_id: str, real_id: str, ra: float | None = None, dec: float | 
                 leaks.append(f"{name}: {label} {v:.3f}")
         if '"error"' in out:
             leaks.append(f"{name}: tool error {out[:200]}")
+    return leaks
+
+
+def blind_candidate_card(
+    anon_id: str,
+    record: dict,
+    *,
+    prefer_difference_alerts: bool = True,
+    in_legacy_footprint: bool | None = None,
+) -> dict:
+    """Build a zero-leakage blinded candidate card for live broker triage.
+
+    Strips survey IDs, TNS designations, coordinates, human classifications,
+    and transient spectroscopic redshifts while preserving pre-spectrum host
+    photometry, explicit survey-footprint flags, and separation between clean
+    difference-imaging alerts and archival forced-photometry baselines.
+    """
+    card: dict = {"anon_id": anon_id}
+    for k, v in dict(record).items():
+        if k.lower() in _BLIND_DROP_KEYS or k.startswith("_"):
+            continue
+        card[k] = v
+    if prefer_difference_alerts and "boom_alerts" in record:
+        card["photometry_source"] = "difference_imaging_alerts"
+    if in_legacy_footprint is not None:
+        card["in_legacy_footprint"] = bool(in_legacy_footprint)
+    return card
+
+
+def scan_text_for_leaks(text: str, forbidden: tuple[str, ...] = (), allowed: set | None = None) -> list[str]:
+    """Scan arbitrary serialized text (cards, prompts, circulars) for identity or epoch leaks."""
+    leaks: list[str] = []
+    allow = allowed or set()
+    for token in forbidden:
+        if token and token in text:
+            leaks.append(f"forbidden:{token}")
+    for pat in NAME_PATTERNS:
+        for hit in re.finditer(pat, text):
+            if hit.group(0) not in allow:
+                leaks.append(f"pattern:{hit.group(0)}")
+    for x in re.findall(r"-?\d+\.\d+|\b\d{5}\b", text):
+        if 40000 < abs(float(x)) < 70000:
+            leaks.append(f"mjd_like:{x}")
     return leaks
 
 

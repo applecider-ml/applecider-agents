@@ -8,10 +8,31 @@ Handles Gemini 4 / thinking-model specifics automatically when pointed at the Ge
   do not exhaust output budget on over-thinking.
 - Preserves `extra_content` (`thought_signature`) on assistant messages across multi-turn tool calls."""
 from __future__ import annotations
-import json, urllib.request
+
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+
 from . import config as C
 
 SUBMIT = "submit_report"
+_RETRYABLE_HTTP_CODES = {429, 500, 502, 503, 504}
+_INVALID_JSON_ESCAPE_RE = re.compile(r'(?<!\\)\\(?!["\\/bfnrtu])')
+
+
+def _parse_json_lenient(raw: str) -> dict:
+    """Parse LLM tool-call JSON, recovering single-escaped LaTeX backslashes (e.g. \\pm, \\_)."""
+    text = (raw or "{}").strip()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        sanitized = _INVALID_JSON_ESCAPE_RE.sub(r"\\\\", text)
+        parsed = json.loads(sanitized)
+    if not isinstance(parsed, dict):
+        raise json.JSONDecodeError("expected JSON object", text, 0)
+    return parsed
 
 
 def _is_gemini() -> bool:
@@ -23,9 +44,31 @@ def _post(path: str, payload: dict) -> dict:
     key = C.API_KEY
     if key:
         headers["Authorization"] = f"Bearer {key}"
-    req = urllib.request.Request(C.BASE_URL.rstrip("/") + path, data=json.dumps(payload).encode(), headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=C.REQUEST_TIMEOUT) as r:
-        return json.load(r)
+    url = C.BASE_URL.rstrip("/") + path
+    body = json.dumps(payload).encode()
+    max_retries = max(0, int(getattr(C, "REQUEST_RETRIES", 3)))
+    backoff_s = max(0.0, float(getattr(C, "RETRY_BACKOFF_S", 1.5)))
+    for attempt in range(max_retries + 1):
+        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=C.REQUEST_TIMEOUT) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in _RETRYABLE_HTTP_CODES or attempt >= max_retries:
+                raise
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            delay = backoff_s * (2**attempt)
+            if retry_after is not None:
+                try:
+                    delay = max(delay, float(retry_after))
+                except ValueError:
+                    pass
+            time.sleep(delay)
+        except (urllib.error.URLError, TimeoutError):
+            if attempt >= max_retries:
+                raise
+            time.sleep(backoff_s * (2**attempt))
+    raise RuntimeError("unreachable retry loop exit")
 
 
 def _function(name, description, schema):
@@ -69,7 +112,7 @@ def run(system: str, user: str, tools, report_cls, max_iterations: int | None = 
         for tc in tool_calls:
             name = tc["function"]["name"]
             try:
-                args = json.loads(tc["function"].get("arguments") or "{}")
+                args = _parse_json_lenient(tc["function"].get("arguments") or "{}")
             except json.JSONDecodeError as e:
                 args, result = {}, dict(error=f"arguments are not valid JSON: {e}")
             else:

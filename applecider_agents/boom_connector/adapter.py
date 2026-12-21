@@ -8,7 +8,6 @@ from typing import Dict, List, Optional, Tuple, Any
 import numpy as np
 from .client import BoomConnectorClient
 from ..core import data as DATA
-from flare.fetch import to_events
 
 
 def adapt_boom_object(
@@ -37,7 +36,12 @@ def adapt_boom_object(
         rows = client.get_photometry_rows(obj_id)
 
     # 2. Convert rows into AppleCiDEr (N, 15) event array
-    ev = to_events(rows, horizon_days=float("inf")) if rows else None
+    if rows:
+        from flare.fetch import to_events
+
+        ev = to_events(rows, horizon_days=float("inf"))
+    else:
+        ev = None
 
     # 3. Obtain pre-staged catalogue context
     if ctx is None:

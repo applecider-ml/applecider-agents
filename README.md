@@ -15,8 +15,10 @@ applecider_agents/
   core/           report.py (typed Report), object_tools.py (photometry, context, full history, BTS, TNS),
                   loop.py (Claude tool-use loop), mcp.py (one server, all models), skyportal_client.py, eval.py, registry.py
   collaboration/  Multi-agent investigation, evidence-gated falsifier (falsifier.py), and specialist reconciliation
-  multimessenger/ GCN GW/GRB circular readers with verbatim guards, GRB DRB filter, KN forced-photometry vetoes,
-                  3D LVK skymap consistency, wide-field host resolver, archival veto, cross-modal contradiction checks
+  multimessenger/ GCN GW/GRB circular readers, closed-enum ProvenanceGuard, multi-pipeline campaign runner,
+                  Swift-XRT astrometric matching, GRB DRB filter, KN forced-photometry vetoes, 3D LVK skymap check
+  zero_label/     AST-sandboxed phenomenological scoring functions, empirical percentile-rank ML+agent fusion,
+                  causal exposure-level intra-night features, and known-pool contamination auditor
   boom_connector/ Adapter and scanner for the BOOM alert broker (ZTF alert collections,
                   pre-staged crossmatches, discovery leaderboards, and UI card export)
   flare/          tools.py (flare_classify, flare_anomaly, flare_analyze_photometry), triage.py (reading guide + rule verdict)
@@ -128,6 +130,19 @@ prefix.
 | `flare_rare_score` | Rare-class score from FLARE, when the installed FLARE ships `flare.rare` |
 
 `apply_evidence_gated_falsifier` combines these outputs: a candidate is downgraded only by a cited fact (a veto above or a grounded circular), and a physical contradiction or a rare host regime raises its priority.
+
+## Zero-label discovery and multi-pipeline campaign tracking
+
+`applecider_agents.zero_label` implements AST-sandboxed phenomenological scoring, equal-weight empirical percentile-rank fusion `C = (rank(T_LFO) + rank(A)) / 2`, strictly causal exposure-level intra-night features, and known-pool background auditing (zero rare labels inspected). `applecider_agents.multimessenger.campaign` pairs causal optical/XRT snapshots with chronological circular batches under a closed-enum verbatim `ProvenanceGuard` (`>= 10` characters) and deterministic optical pre-trigger overrides:
+
+```bash
+applecider-agents zero-label intranight detections.json --t-cut 60002.0
+applecider-agents zero-label score rule.py features.json --ml-scores ml_scores.json
+applecider-agents multimessenger track-campaign episode.json                      # deterministic optical/XRT only
+applecider-agents multimessenger track-campaign episode.json --llm --guard-repair # + provenance-guarded LLM & 1-turn repair
+```
+
+`applecider_agents.multimessenger.supervisor` adds bounded single-turn guard-feedback repair (`--guard-repair`), zero-token deterministic specialist consensus (`combine_specialist_snapshots`), and selective conflict arbitration (`SelectiveConflictArbiter`) firing only on direct confirm-vs-veto clashes under the same verbatim `ProvenanceGuard`.
 
 Three points to keep in mind when reading the outputs. The circular parsers verify that a quote exists in the circular, and a rule-out additionally requires the cue in the candidate's own sentence without a negation; they stay conservative, so a candidate left `viable` may still have been discussed. The list of sky positions is uninterpreted: a position can be superseded or belong to a host or an unrelated source, and a localization quoted at 68% should be passed with `"containment": 0.68` so the filter widens it before cutting. The sky-map check needs `pip install "applecider-agents[multimessenger]"`.
 
